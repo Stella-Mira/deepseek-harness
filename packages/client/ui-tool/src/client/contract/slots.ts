@@ -39,9 +39,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'tool.call.images': { kind: 'single'; scope: 'session'; owner: ToolImagesOwnerProps }
     /**
-     * One durable recording of a settled recording-bearing Tool call, rendered
-     * through the attachment presentation plugin. The owning row dispatches one
-     * occurrence per recording, so a result carrying several plays all of them.
+     * One recordable result's playback position. A toolview that renders
+     * recordings declares this child and dispatches it once per recording with
+     * the durable reference and the loader it received; the attachment
+     * presentation plugin fills it with a player, and a composition without
+     * that plugin renders nothing here while the row keeps its own path and
+     * size text. A second toolview that declares this child throws at load.
      */
     'tool.call.audio': { kind: 'single'; scope: 'session'; owner: ToolAudioOwnerProps }
   }
@@ -73,12 +76,7 @@ export interface ToolCallCommonProps {
   openFile: (path: string, options?: OpenFileOptions) => void
   /** Chat-supplied, Gateway-authorized loader for durable images; Tool views do not manage attachment URLs. */
   loadImage: MessageImageLoader
-  /**
-   * Chat-supplied, Gateway-authorized loader for durable recordings; Tool views
-   * do not manage attachment URLs. Optional because a composition that renders
-   * tool views without a recording loader (a trajectory-only surface, or a test
-   * fixture) has no player to fill; the Chat view always supplies it.
-   */
+  /** Gateway-authorized recording loader; absent only where no player exists to fill. */
   loadAudio?: MessageAudioLoader | undefined
   /** Inspect this call in the trajectory view when available. */
   inspect?: (() => void) | undefined
@@ -96,11 +94,9 @@ export type ToolCallOwnerProps = ToolCallCommonProps & ToolCallPhaseProps
 /** Full props of a registered atomic Tool view. */
 export type ToolCallViewProps = PropsRuntime<'tool.call.toolview'>
 
-/** Owner currency of one Tool recording slot entry: the reference plus its loader. */
+/** Owner currency of one Tool recording slot entry. */
 export interface ToolAudioOwnerProps {
-  /** Durable recording reference from the result's audio block. */
   readonly attachment: AudioAttachmentRef
-  /** Gateway-authorized recording URL loader. */
   readonly loadAudio: MessageAudioLoader
 }
 
