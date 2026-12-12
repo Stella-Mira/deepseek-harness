@@ -21,13 +21,16 @@ export type ReadFamilyRowProps = ToolCallViewProps & ToolFileInjected & { t: Too
 /** read_image row props: the runtime share, the declared image child slot, and the locale seat. */
 export type ReadImageRowProps = ReadFamilyRowProps & PropsRenderSlots<'tool.call.images'>
 
+/** read_audio row props: the runtime share, the declared recording child slot, and the locale seat. */
+export type ReadAudioRowProps = ReadFamilyRowProps & PropsRenderSlots<'tool.call.audio'>
+
 /**
  * The card material one read-family row contributes: exactly the ToolRow card
  * props that row owns. `read` supplies `read` and the line its call named;
  * `read_image` supplies `image` together with the slot dispatcher and loader
  * that draw it.
  */
-export type ReadFamilyCard = Pick<ToolRowProps, 'read' | 'image' | 'renderSlot' | 'loadImage' | 'filePathLine'>
+export type ReadFamilyCard = Pick<ToolRowProps, 'read' | 'image' | 'audio' | 'renderSlot' | 'loadImage' | 'loadAudio' | 'filePathLine'>
 
 /**
  * Compose a read-family row: the shared chrome and model-derived fields, plus the

@@ -8,10 +8,11 @@ import {
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsRenderSlots, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OpenFileOptions, UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
-import type { MessageImageLoader } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { MessageAudioLoader, MessageImageLoader } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { CHAT_DIFF_MAX_LINES, type DiffCardModel } from '../models/diff-card-model.ts'
 import { CHAT_READ_MAX_LINES, type ReadCardModel } from '../models/read-card-model.ts'
 import type { ImageCardModel } from '../models/image-card-model.ts'
+import type { AudioCardModel } from '../models/audio-card-model.ts'
 import { CHAT_SEARCH_MAX_LINES, type SearchCardModel } from '../models/search-card-model.ts'
 import {
   localizeTerminalCardModel, terminalBlockLabels, terminalExitLabel, type TerminalCardModel,
@@ -74,9 +75,21 @@ export interface ToolRowProps {
    * slot, supplied by the toolview that owns this row together with the
    * Gateway-authorized loader.
    */
-  renderSlot?: PropsRenderSlots<'tool.call.images'>['renderSlot'] | undefined
+  /**
+   * Recording-card material for a call whose result is one or more recordings
+   * (derived by `audioCardModel`). Rendered through the `tool.call.audio` slot.
+   */
+  audio?: AudioCardModel | null | undefined
+  /**
+   * Dispatch the image gallery and any recording players through the
+   * tool-owned media slots, supplied by the toolview that owns this row
+   * together with the Gateway-authorized loaders.
+   */
+  renderSlot?: PropsRenderSlots<'tool.call.images' | 'tool.call.audio'>['renderSlot'] | undefined
   /** Gateway-authorized image URL loader for the gallery slot. */
   loadImage?: MessageImageLoader | undefined
+  /** Gateway-authorized recording URL loader for the player slot. */
+  loadAudio?: MessageAudioLoader | undefined
   search?: SearchCardModel | null | undefined
   web?: WebCardModelProps | null | undefined
   /** Read-only fields/list card derived from a successful recorded result. */
@@ -184,8 +197,10 @@ export const ToolRow = memo(function ToolRow({
   diff,
   read,
   image,
+  audio,
   renderSlot,
   loadImage,
+  loadAudio,
   search,
   web,
   details,
@@ -212,13 +227,16 @@ export const ToolRow = memo(function ToolRow({
   const imageBody = image !== undefined && image !== null && renderSlot !== undefined && loadImage !== undefined
     ? image
     : null
+  const audioBody = audio !== undefined && audio !== null && renderSlot !== undefined && loadAudio !== undefined
+    ? audio
+    : null
   const searchBody = search ?? null
   const webBody = web ?? null
   const askQuestionBody = askQuestion ?? null
   const detailsBody = details ?? null
   const inputRaw = bodyRaw ?? null
   const outputText = output ?? null
-  const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody ?? imageBody ?? searchBody ?? webBody ?? detailsBody
+  const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody ?? imageBody ?? audioBody ?? searchBody ?? webBody ?? detailsBody
   const expandable = state !== 'preparing' && (inputRaw !== null || outputText !== null || card !== null)
   const open = expanded && expandable
   const bodyText = useMemo(
@@ -394,57 +412,81 @@ export const ToolRow = memo(function ToolRow({
                     {imageBody.extraText !== null && <div className={css.imageExtra}>{imageBody.extraText}</div>}
                   </div>
                 )
-                : searchBody !== null
+                : audioBody !== null
                   ? (
-                    <>
-                      <SearchBlock
-                        {...searchBody.card}
-                        labels={searchLabels}
-                        maxLines={CHAT_SEARCH_MAX_LINES}
-                        className={css.searchBody}
-                      />
-                      {/* A capped search's recovery locator lives only in the result
-                      text; show it below the card so the dropped rows survive. */}
-                      {searchBody.recovery !== undefined && (
-                        <div className={css.searchRecovery}>{searchBody.recovery}</div>
-                      )}
-                    </>
+                    /* One player per recording, then the full path and each
+                       recording's container and size. These come from the
+                       recording card model, never from the row's flattened
+                       output, which JSON stringifies the audio block. They stay
+                       visible when the attachment slot renders nothing. */
+                    <div className={css.imageBody}>
+                      {renderSlot !== undefined && loadAudio !== undefined && audioBody.recordings.map(({ attachment }) => (
+                        <Fragment key={String(attachment.attachmentId)}>
+                          {renderSlot('tool.call.audio', { attachment, loadAudio })}
+                        </Fragment>
+                      ))}
+                      <div className={css.imageMeta}>
+                        <div>{audioBody.path}</div>
+                        {audioBody.recordings.map(({ attachment }, index) => (
+                          <div key={index}>
+                            {t('row.audioMeta', { mediaType: attachment.mediaType, bytes: attachment.bytes })}
+                          </div>
+                        ))}
+                      </div>
+                      {audioBody.extraText !== null && <div className={css.imageExtra}>{audioBody.extraText}</div>}
+                    </div>
                   )
-                  : webBody !== null
-                    ? <WebBlock {...webBody} labels={webLabels} className={css.webBody} />
-                    : detailsBody !== null
-                      ? <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
-                      : (
-                        <>
-                          {variant === 'code' && bodyText !== null && (
-                            <div className={css.bodyScroll}>
-                              <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
-                                toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
-                            </div>
-                          )}
-                          {(cardBody !== null || outputText !== null) && (
-                            <div className={css.ioCard}>
-                              {cardBody !== null && (
-                                <div className={css.ioSection}>
-                                  <span className={css.ioLabel}>{t('row.input')}</span>
-                                  <span className={css.ioText}>{cardBody}</span>
-                                </div>
-                              )}
-                              {cardBody !== null && outputText !== null && (
-                                <span className={css.ioDivider} aria-hidden />
-                              )}
-                              {outputText !== null && (
-                                <div className={css.ioSection}>
-                                  <span className={css.ioLabel}>{t('row.output')}</span>
-                                  <span className={css.ioText} data-error={state === 'error' || undefined}>
-                                    {outputText}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </>
-                      )}
+                  : searchBody !== null
+                    ? (
+                      <>
+                        <SearchBlock
+                          {...searchBody.card}
+                          labels={searchLabels}
+                          maxLines={CHAT_SEARCH_MAX_LINES}
+                          className={css.searchBody}
+                        />
+                        {/* A capped search's recovery locator lives only in the result
+                      text; show it below the card so the dropped rows survive. */}
+                        {searchBody.recovery !== undefined && (
+                          <div className={css.searchRecovery}>{searchBody.recovery}</div>
+                        )}
+                      </>
+                    )
+                    : webBody !== null
+                      ? <WebBlock {...webBody} labels={webLabels} className={css.webBody} />
+                      : detailsBody !== null
+                        ? <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
+                        : (
+                          <>
+                            {variant === 'code' && bodyText !== null && (
+                              <div className={css.bodyScroll}>
+                                <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
+                                  toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
+                              </div>
+                            )}
+                            {(cardBody !== null || outputText !== null) && (
+                              <div className={css.ioCard}>
+                                {cardBody !== null && (
+                                  <div className={css.ioSection}>
+                                    <span className={css.ioLabel}>{t('row.input')}</span>
+                                    <span className={css.ioText}>{cardBody}</span>
+                                  </div>
+                                )}
+                                {cardBody !== null && outputText !== null && (
+                                  <span className={css.ioDivider} aria-hidden />
+                                )}
+                                {outputText !== null && (
+                                  <div className={css.ioSection}>
+                                    <span className={css.ioLabel}>{t('row.output')}</span>
+                                    <span className={css.ioText} data-error={state === 'error' || undefined}>
+                                      {outputText}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
       {inspect !== undefined && (
         <InspectButton label={t('row.inspect')} onClick={inspect}
           className={detailsBody !== null ? css.detailsInspect : undefined} />

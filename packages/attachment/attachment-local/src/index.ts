@@ -298,6 +298,13 @@ export class LocalAttachmentStore extends AttachmentStore {
     return saveAudioVerbatim(this.root, input, this.audioLimits)
   }
 
+  override async saveAudios(inputs: readonly SaveAudioAttachment[]): Promise<readonly AudioAttachmentRef[]> {
+    this.validateAudioBatch(inputs)
+    const refs: AudioAttachmentRef[] = []
+    for (const input of inputs) refs.push(await saveAudioVerbatim(this.root, input, this.audioLimits))
+    return refs
+  }
+
   override async readAudio(ref: AudioAttachmentRef, signal?: AbortSignal): Promise<StoredAudioAttachment> {
     return readAudioVerbatim(this.root, ref, signal)
   }

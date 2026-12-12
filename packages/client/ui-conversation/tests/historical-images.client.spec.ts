@@ -4,7 +4,7 @@ import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFace } from '@deepseek-ai/dsh-api-session-controller/client'
 import { RemoteError, SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
-import { HistoricalImageCache } from '../src/client/conversation/historical-images.ts'
+import { HistoricalAudioCache, HistoricalImageCache } from '../src/client/conversation/historical-images.ts'
 
 describe('HistoricalImageCache', () => {
   it('invalidates a pending image load when its Session binding is released', async () => {
@@ -100,6 +100,56 @@ describe('HistoricalImageCache', () => {
     } finally {
       revoked.mockRestore()
     }
+  })
+
+  it('resolves recordings through their own read and diagnostic noun', async () => {
+    const read = Promise.withResolvers<Awaited<ReturnType<SessionFace['readAudioAttachment']>>>()
+    const runtime = await SlotTestRuntime.create()
+    const load = vi.fn(() => read.promise)
+    const sessionId = await runtime.sessions.add({ id: 's1', session: { readAudioAttachment: load } })
+    const reference = runtime.sessions.retain(sessionId)
+    await reference.ready
+    const cache = new HistoricalAudioCache(runtime.ctx, runtime.ctx.sessions)
+    const attachment = {
+      attachmentId: brandString<AttachmentId>('recording-1'), mediaType: 'audio/wav', bytes: 4,
+    } as const
+
+    const pending = cache.resolve(sessionId, attachment)
+    expect(load).toHaveBeenCalledExactlyOnceWith(attachment)
+    // The recording cache never serves an image read, and vice versa.
+    expect(cache.peek(sessionId, attachment)).toBeUndefined()
+    read.resolve({ ok: true, value: { attachment, data: Uint8Array.of(1, 2, 3, 4) } })
+    const url = await pending
+    expect(url.startsWith('blob:') || url.startsWith('data:audio/wav')).toBe(true)
+    expect(cache.peek(sessionId, attachment)).toBe(url)
+    // One pending read serves a second request for the same attachment.
+    await expect(cache.resolve(sessionId, attachment)).resolves.toBe(url)
+    expect(load).toHaveBeenCalledTimes(1)
+    await runtime.dispose()
+  })
+
+  it('reports an aborted recording read and its own disposal wording', async () => {
+    const runtime = await SlotTestRuntime.create()
+    const sessionId = await runtime.sessions.add({
+      id: 's1',
+      session: {
+        readAudioAttachment: () => Promise.resolve({
+          ok: false,
+          error: new RemoteError('session/attachment-invalid', 'gone', { reason: 'gone' }),
+        }),
+      },
+    })
+    const reference = runtime.sessions.retain(sessionId)
+    await reference.ready
+    const cache = new HistoricalAudioCache(runtime.ctx, runtime.ctx.sessions)
+    const attachment = {
+      attachmentId: brandString<AttachmentId>('recording-2'), mediaType: 'audio/wav', bytes: 4,
+    } as const
+    await expect(cache.resolve(sessionId, attachment)).rejects.toThrow('session/attachment-invalid: gone')
+    // A rejected read leaves no cache entry behind, so a later attempt reads again.
+    expect(cache.peek(sessionId, attachment)).toBeUndefined()
+    await runtime.dispose()
+    await expect(cache.resolve(sessionId, attachment)).rejects.toThrow('ui-conversation recording cache is disposed')
   })
 
   it('refuses to seed for an unknown session', async () => {

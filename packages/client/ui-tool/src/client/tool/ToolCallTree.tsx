@@ -21,8 +21,8 @@ function callName(call: ToolCallPhaseProps): string {
 
 /** One atomic call dispatched through the Tool-owned keyed slot. */
 const ToolCall = memo(function ToolCall({
-  renderSlot, callId, toolName, call, openFile, renderFallback, cwd, home, inspectCall, loadImage, useDisclosure,
-}: Pick<ToolTreeProps, 'renderSlot' | 'openFile' | 'cwd' | 'inspectCall' | 'loadImage' | 'useDisclosure'> & {
+  renderSlot, callId, toolName, call, openFile, renderFallback, cwd, home, inspectCall, loadImage, loadAudio, useDisclosure,
+}: Pick<ToolTreeProps, 'renderSlot' | 'openFile' | 'cwd' | 'inspectCall' | 'loadImage' | 'useDisclosure'> & { loadAudio?: ToolTreeProps['loadAudio'] | undefined } & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   callId: string
   toolName: string
@@ -37,9 +37,10 @@ const ToolCall = memo(function ToolCall({
     cwd,
     home,
     loadImage,
+    loadAudio,
     useDisclosure,
     inspect: inspectCall === undefined ? undefined : () => { inspectCall(callId) },
-  }), [callId, toolName, call, openFile, cwd, home, loadImage, inspectCall, useDisclosure])
+  }), [callId, toolName, call, openFile, cwd, home, loadImage, loadAudio, inspectCall, useDisclosure])
   const autoReviewDenied = useMemo(
     () => call.phase === 'result' && toolRowModel(toolName, call.block).autoReviewDenial !== null,
     [toolName, call],
@@ -62,7 +63,7 @@ const OMISSION_ICON = <IconEllipsisOutlineRegular size={14} />
 /** The omission row reveals sub-calls through its own button; its row is not a disclosure. */
 function noToggle(): void {}
 
-type SubCallListProps = Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & {
+type SubCallListProps = Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & { loadAudio?: ToolTreeProps['loadAudio'] | undefined } & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   subCalls: readonly ToolCallBlock[]
   home?: string | undefined
@@ -142,8 +143,8 @@ const ProgramCallBranch = memo(function ProgramCallBranch({
 
 /** One call's rows: its dispatched view and its sub-calls, under a header row when the call runs a program. */
 const ToolCallBranch = memo(function ToolCallBranch({
-  renderSlot, block, cwd, home, openFile, renderFallback, inspectCall, loadImage, useDisclosure, t, programCallsOpen,
-}: Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & {
+  renderSlot, block, cwd, home, openFile, renderFallback, inspectCall, loadImage, loadAudio, useDisclosure, t, programCallsOpen,
+}: Pick<ToolTreeProps, 'renderSlot' | 'cwd' | 'openFile' | 'inspectCall' | 'loadImage' | 'useDisclosure' | 't'> & { loadAudio?: ToolTreeProps['loadAudio'] | undefined } & {
   renderFallback: (owner: ToolCallOwnerProps) => ReactNode
   block: ToolCallBlock
   home?: string | undefined
@@ -165,6 +166,7 @@ const ToolCallBranch = memo(function ToolCallBranch({
       inspectCall={inspectCall}
       useDisclosure={useDisclosure}
       loadImage={loadImage}
+      loadAudio={loadAudio}
     />
   )
   const subCallRows = block.subCalls.length > 0 ? (
@@ -178,6 +180,7 @@ const ToolCallBranch = memo(function ToolCallBranch({
       inspectCall={inspectCall}
       useDisclosure={useDisclosure}
       loadImage={loadImage}
+      loadAudio={loadAudio}
       t={t}
       programCallsOpen={programCallsOpen}
     />
@@ -218,7 +221,7 @@ const ToolCallBranch = memo(function ToolCallBranch({
  * @returns the Tool call tree.
  */
 export function ToolCallTree({
-  renderSlot, node, cwd, openFile, inspectCall, loadImage, useDisclosure, usePresentation, useHostInfo, t, useContextMenu,
+  renderSlot, node, cwd, openFile, inspectCall, loadImage, loadAudio, useDisclosure, usePresentation, useHostInfo, t, useContextMenu,
   sessionId, resolveFilePath,
 }: ToolTreeProps) {
   const { getTriggerProps } = useContextMenu()
@@ -240,6 +243,7 @@ export function ToolCallTree({
       inspectCall={inspectCall}
       useDisclosure={useDisclosure}
       loadImage={loadImage}
+      loadAudio={loadAudio}
       t={t}
       programCallsOpen={programCallsOpen}
     />

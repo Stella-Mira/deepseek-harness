@@ -1,6 +1,6 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
 import type { ReactNode, RefObject } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { AudioAttachmentRef, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { FileDragActions, ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -127,6 +127,19 @@ export type MessageImageSource =
 /** Durable image loader with an optional synchronous cache read. */
 export type MessageImageLoader = ((attachment: ImageAttachmentRef) => Promise<string>) & {
   peek?: (attachment: ImageAttachmentRef) => string | undefined
+}
+
+/** Durable recording loader with an optional synchronous cache read. */
+export type MessageAudioLoader = ((attachment: AudioAttachmentRef) => Promise<string>) & {
+  peek?: (attachment: AudioAttachmentRef) => string | undefined
+}
+
+/** One recording handed to the optional attachment presentation plugin. */
+export interface MessageAudioOwnerProps {
+  /** Durable recording reference from the folded session log. */
+  readonly attachment: AudioAttachmentRef
+  /** Gateway-authorized recording URL loader. */
+  readonly loadAudio: MessageAudioLoader
 }
 
 /** Message image group handed to the optional attachment presentation plugin. */

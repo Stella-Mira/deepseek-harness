@@ -51,7 +51,7 @@ function turnOf(node: ChatNode | undefined): number | undefined {
 export const ChatNodeSeat = memo(function ChatNodeSeat({
   nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
   cwd, openFile, inspectCall, inspectRequest, forkAt,
-  loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
+  loadImage, loadAudio, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
 }: ChatNodeSeatProps) {
   const bottom = useChatNodeBottom(nodeKey)
   const node = useChatNode(nodeKey)
@@ -147,11 +147,12 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       inspectRequest,
       forkAt,
       loadImage,
+      loadAudio,
       turnProcess,
       stepRunsGrouped: stepRunsGroupedHere,
     }, [
     node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt,
-    loadImage, turnProcess, stepRunsGroupedHere,
+    loadImage, loadAudio, turnProcess, stepRunsGroupedHere,
   ])
   if (routedNode === undefined || owner === null) return null
   // Runtime dispatch owns the correlation: every Node's discriminant is the

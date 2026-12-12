@@ -14,6 +14,7 @@ import { bashToolviewSample } from './tool/toolviews/bash-sample.tsx'
 import { fileMutationToolview } from './tool/toolviews/file-mutation-row.tsx'
 import { readToolview } from './tool/toolviews/read-row.tsx'
 import { readImageToolview } from './tool/toolviews/read-image-row.tsx'
+import { readAudioToolview } from './tool/toolviews/read-audio-row.tsx'
 import { officeToolview } from './tool/toolviews/office-row.tsx'
 import { searchToolview } from './tool/toolviews/search-row.tsx'
 import { sourceCodeToolview } from './tool/toolviews/source-code-row.tsx'
@@ -57,6 +58,7 @@ export function apply(ctx: ClientContext): void {
   ctx.plugin(bashToolviewSample)
   ctx.plugin(readToolview)
   ctx.plugin(readImageToolview)
+  ctx.plugin(readAudioToolview)
   ctx.plugin(officeToolview)
   ctx.plugin(fileMutationToolview)
   ctx.plugin(searchToolview)

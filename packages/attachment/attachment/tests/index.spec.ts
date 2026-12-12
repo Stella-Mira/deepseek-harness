@@ -232,6 +232,68 @@ describe('AttachmentStore audio defaults', () => {
   })
 })
 
+describe('AttachmentStore.saveAudios', () => {
+  /** Store whose recording commits are recorded, admitted by this test's policy. */
+  class AudioStore extends RecordingStore {
+    static policy: { readonly maxAudioBytes: number; readonly maxAudiosPerMessage: number; readonly maxMessageAudioBytes: number } =
+      { maxAudioBytes: 1024, maxAudiosPerMessage: 2, maxMessageAudioBytes: 2048 }
+
+    override readonly audioLimits = {
+      get maxAudioBytes() { return AudioStore.policy.maxAudioBytes },
+      get maxAudiosPerMessage() { return AudioStore.policy.maxAudiosPerMessage },
+      get maxMessageAudioBytes() { return AudioStore.policy.maxMessageAudioBytes },
+      mediaTypes: ['audio/wav', 'audio/mpeg'] as const,
+    }
+
+    readonly saved: number[] = []
+
+    override saveAudio(
+      input: { data: Uint8Array; mediaType: string },
+    ): Promise<{ attachmentId: AttachmentId; mediaType: never; bytes: number }> {
+      this.saved.push(input.data.byteLength)
+      return Promise.resolve({
+        attachmentId: brandString<AttachmentId>(`sha256:${'b'.repeat(64)}`),
+        mediaType: input.mediaType as never,
+        bytes: input.data.byteLength,
+      })
+    }
+  }
+
+  it('validates the whole batch before committing any member and keeps input order', async () => {
+    const store = new AudioStore(new Context())
+    const refs = await store.saveAudios([
+      { data: new Uint8Array(1), mediaType: 'audio/wav' },
+      { data: new Uint8Array(2), mediaType: 'audio/mpeg' },
+    ])
+    expect(refs.map(ref => ref.bytes)).toEqual([1, 2])
+    expect(store.saved).toEqual([1, 2])
+  })
+
+  it('refuses an over-count batch, an over-byte batch, and an unaccepted container', async () => {
+    const store = new AudioStore(new Context())
+    await expect(store.saveAudios([
+      { data: new Uint8Array(1), mediaType: 'audio/wav' },
+      { data: new Uint8Array(1), mediaType: 'audio/wav' },
+      { data: new Uint8Array(1), mediaType: 'audio/wav' },
+    ])).rejects.toMatchObject({ code: 'TOO_MANY_AUDIOS' })
+    await expect(store.saveAudios([
+      { data: new Uint8Array(1024), mediaType: 'audio/wav' },
+      { data: new Uint8Array(1024), mediaType: 'audio/wav' },
+      { data: new Uint8Array(1), mediaType: 'audio/wav' },
+    ])).rejects.toMatchObject({ code: 'TOO_MANY_AUDIOS' })
+    AudioStore.policy = { maxAudioBytes: 1024, maxAudiosPerMessage: 4, maxMessageAudioBytes: 1 }
+    await expect(store.saveAudios([
+      { data: new Uint8Array(2), mediaType: 'audio/wav' },
+    ])).rejects.toMatchObject({ code: 'AUDIOS_TOO_LARGE' })
+    AudioStore.policy = { maxAudioBytes: 1024, maxAudiosPerMessage: 4, maxMessageAudioBytes: 2048 }
+    await expect(store.saveAudios([
+      { data: new Uint8Array(1), mediaType: 'audio/opus' as never },
+    ])).rejects.toMatchObject({ code: 'UNSUPPORTED_AUDIO_TYPE' })
+    // A refused batch starts no write.
+    expect(store.saved).toEqual([])
+  })
+})
+
 describe('AttachmentStore file admission', () => {
   it('decodes encoded files through the service and exposes attachment errors', async () => {
     const store = new RecordingFileStore(new Context())

@@ -73,6 +73,16 @@ function isStoredImage(
   return part.type === 'image' && 'attachment' in part
 }
 
+/** Refuse one message whose recordings exceed the configured count or aggregate byte limit. */
+function assertMessageAudios(limits: AudioAttachmentLimits, count: number, bytes: number): void {
+  if (count > limits.maxAudiosPerMessage) {
+    throw new AttachmentError('Recording batch exceeds the configured recording-count limit.', 'TOO_MANY_AUDIOS')
+  }
+  if (bytes > limits.maxMessageAudioBytes) {
+    throw new AttachmentError('Recording batch exceeds the configured aggregate recording-byte limit.', 'AUDIOS_TOO_LARGE')
+  }
+}
+
 /** Refuse one message whose images exceed the configured count or aggregate byte limit. */
 function assertMessageImages(limits: ImageAttachmentLimits, count: number, bytes: number): void {
   if (count > limits.maxImagesPerMessage) {
@@ -144,6 +154,38 @@ export abstract class AttachmentStore extends Service {
 
     const refs: ImageAttachmentRef[] = []
     for (const input of inputs) refs.push(await this.saveImage(input))
+    return refs
+  }
+
+  /**
+   * Validate one ordered recording batch before committing any member.
+   * Validation failures start no writes; storage failures return no partial
+   * references, although already published content-addressed objects may stay
+   * unreachable until a future retention policy collects them.
+   * @param inputs - recordings in their owning message order.
+   * @returns durable references in the exact input order.
+   */
+  protected validateAudioBatch(inputs: readonly SaveAudioAttachment[]): void {
+    const limits = this.audioLimits
+    assertMessageAudios(limits, inputs.length, inputs.reduce((sum, input) => sum + input.data.byteLength, 0))
+    for (const input of inputs) {
+      if (!limits.mediaTypes.includes(input.mediaType)) {
+        throw new AttachmentError(`Recording container ${input.mediaType} is not accepted by this deployment.`, 'UNSUPPORTED_AUDIO_TYPE')
+      }
+    }
+  }
+
+  /**
+   * Validate and durably commit one ordered recording batch, the recording
+   * counterpart of {@link saveImages}. A message that carries several
+   * recordings pays the count and aggregate-byte bounds once, before any write.
+   * @param inputs - recordings in owning-message order.
+   * @returns durable content-addressed references in the same order after every member succeeds.
+   */
+  async saveAudios(inputs: readonly SaveAudioAttachment[]): Promise<readonly AudioAttachmentRef[]> {
+    this.validateAudioBatch(inputs)
+    const refs: AudioAttachmentRef[] = []
+    for (const input of inputs) refs.push(await this.saveAudio(input))
     return refs
   }
 
