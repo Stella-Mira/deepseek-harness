@@ -7,6 +7,8 @@ import { AttachmentError, isAttachmentError as matchesAttachmentError } from './
 import type {
   AdmittedPromptContentPart,
   AttachmentAdmissionPart,
+  AudioAttachmentLimits,
+  AudioAttachmentRef,
   EncodedFileAttachment,
   FileAttachmentRef,
   ImageAttachmentLimits,
@@ -14,9 +16,11 @@ import type {
   ImageRequestTarget,
   PromptContentPart,
   RequestImageAttachment,
+  SaveAudioAttachment,
   SaveFileAttachment,
   SaveFileStreamAttachment,
   SaveImageAttachment,
+  StoredAudioAttachment,
   StoredImageAttachment,
 } from './types.ts'
 
@@ -25,11 +29,15 @@ export { AttachmentError, isAttachmentError, isImageAdmissionError } from './err
 export type { AttachmentErrorCode, ImageAdmissionErrorCode } from './error.ts'
 export { admitEncodedFile, admitEncodedImages } from './admission.ts'
 export { longEdgeDimensions, requestImageDimensions } from './request-projection.ts'
+export { sniffAudioMediaType } from './audio-signature.ts'
 export type { ProjectedDimensions } from './request-projection.ts'
 export type {
   AttachmentId as AttachmentIdType,
   AdmittedPromptContentPart,
   AttachmentAdmissionPart,
+  AudioAttachmentLimits,
+  AudioAttachmentRef,
+  AudioMediaType,
   EncodedFileAttachment,
   EncodedImageAttachment,
   FileAttachmentRef,
@@ -39,9 +47,11 @@ export type {
   ImageMediaType,
   PromptContentPart,
   RequestImageAttachment,
+  SaveAudioAttachment,
   SaveFileAttachment,
   SaveFileStreamAttachment,
   SaveImageAttachment,
+  StoredAudioAttachment,
   StoredImageAttachment,
 } from './types.ts'
 
@@ -81,6 +91,21 @@ export abstract class AttachmentStore extends Service {
 
   /** Deployment-resolved image policy used by authoritative and fast-path validation. */
   abstract readonly imageLimits: ImageAttachmentLimits
+
+  /**
+   * Deployment-resolved recording policy. A recording has no decoded geometry,
+   * so this policy bounds bytes, count, aggregate bytes, and accepted
+   * containers instead of raster dimensions. The default policy accepts no
+   * recording, so a provider opts in by overriding it beside its storage
+   * methods; an empty media-type list refuses every recording explicitly
+   * instead of failing later at a route.
+   */
+  readonly audioLimits: AudioAttachmentLimits = Object.freeze({
+    maxAudioBytes: 0,
+    maxAudiosPerMessage: 0,
+    maxMessageAudioBytes: 0,
+    mediaTypes: Object.freeze([] as const),
+  })
 
   /**
    * Validate one image without persisting it.
@@ -184,6 +209,51 @@ export abstract class AttachmentStore extends Service {
    * @returns the durable content-addressed normalized image reference.
    */
   abstract saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef>
+
+  /**
+   * Durably commit one recording verbatim before its owning session event is appended.
+   * A recording is never normalized or re-encoded, so the returned reference
+   * describes exactly the submitted bytes. Backends without recording storage
+   * keep this default rejection.
+   * @param input - encoded bytes, declared container, and optional display name.
+   * @returns the durable content-addressed recording reference.
+   * @throws AttachmentError when the container, byte length, or storage operation is refused.
+   */
+  saveAudio(input: SaveAudioAttachment): Promise<AudioAttachmentRef> {
+    void input
+    return Promise.reject(new AttachmentError(
+      'The mounted attachment provider cannot store recordings.',
+      'ATTACHMENT_AUDIO_UNSUPPORTED',
+    ))
+  }
+
+  /**
+   * Read one recording and verify its ID, media type, and byte length against the supplied reference.
+   * Backends without recording storage keep this default rejection.
+   * @param ref - supplied recording reference; `name` is preserved without file verification.
+   * @param signal - optional cancellation for backend read and verification work.
+   * @returns the verified bytes and stored recording reference.
+   * @throws the signal reason when aborted, or a storage error when verification fails.
+   */
+  readAudio(ref: AudioAttachmentRef, signal?: AbortSignal): Promise<StoredAudioAttachment> {
+    signal?.throwIfAborted()
+    void ref
+    return Promise.reject(new AttachmentError(
+      'The mounted attachment provider cannot read recordings.',
+      'ATTACHMENT_AUDIO_UNSUPPORTED',
+    ))
+  }
+
+  /**
+   * Locate the stored recording object in the harness host filesystem.
+   * @param ref - durable recording reference.
+   * @returns an absolute host path, or undefined when this backend is not host-file-backed.
+   * @throws an AttachmentError when the durable reference is invalid.
+   */
+  audioHostPath(ref: AudioAttachmentRef): string | undefined {
+    void ref
+    return undefined
+  }
 
   /**
    * Read one image and verify its ID, format, byte length, and dimensions against the supplied reference.

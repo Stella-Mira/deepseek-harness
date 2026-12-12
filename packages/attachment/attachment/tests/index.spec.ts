@@ -194,6 +194,44 @@ describe('AttachmentStore.readImageRequest', () => {
   })
 })
 
+describe('AttachmentStore audio defaults', () => {
+  it('advertises no recording policy and refuses recording storage by default', async () => {
+    const store = new RecordingStore(new Context())
+    expect(store.audioLimits).toEqual({
+      maxAudioBytes: 0,
+      maxAudiosPerMessage: 0,
+      maxMessageAudioBytes: 0,
+      mediaTypes: [],
+    })
+    expect(Object.isFrozen(store.audioLimits)).toBe(true)
+    await expect(store.saveAudio({ data: new Uint8Array([1]), mediaType: 'audio/wav' }))
+      .rejects.toMatchObject({ code: 'ATTACHMENT_AUDIO_UNSUPPORTED' })
+    expect(store.audioHostPath({
+      attachmentId: brandString<AttachmentId>(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'audio/wav',
+      bytes: 1,
+    })).toBeUndefined()
+    await expect(store.readAudio({
+      attachmentId: brandString<AttachmentId>(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'audio/wav',
+      bytes: 1,
+    })).rejects.toMatchObject({ code: 'ATTACHMENT_AUDIO_UNSUPPORTED' })
+  })
+
+  it('honours an aborted signal before refusing a recording read', () => {
+    const store = new RecordingStore(new Context())
+    const controller = new AbortController()
+    controller.abort(new Error('stop'))
+    // Like readImageRequest, the default refusal checks cancellation first and
+    // therefore reports an already-aborted signal synchronously.
+    expect(() => store.readAudio({
+      attachmentId: brandString<AttachmentId>(`sha256:${'a'.repeat(64)}`),
+      mediaType: 'audio/wav',
+      bytes: 1,
+    }, controller.signal)).toThrow('stop')
+  })
+})
+
 describe('AttachmentStore file admission', () => {
   it('decodes encoded files through the service and exposes attachment errors', async () => {
     const store = new RecordingFileStore(new Context())

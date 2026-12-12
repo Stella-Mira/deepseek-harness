@@ -49,8 +49,16 @@ kind: "package-reference"
 | `imageCompressionConcurrency` | `2` | 并发规范化与请求变换的 FIFO 上限 |
 | `requestImageMinShrinkFactor` | `1.1` | 请求图片超过硬字节上限后，长边缩小倍数的最小值；必须大于 1 |
 | `requestImageByteHeadroom` | `0.95` | 估算下一次尺寸时使用的硬字节上限比例；范围为 `(0, 1]` |
+| `maxAudioBytes` | `50 MiB` | 单个录音接受的编码字节上限 |
+| `maxAudiosPerMessage` | `8` | 一条提交消息接受的录音数量上限 |
+| `maxMessageAudioBytes` | `200 MiB` | 一条提交消息中录音编码字节总上限 |
+| `audioMediaTypes` | WAV、MP3、M4A、AAC、OGG、FLAC、WebM | 接受的录音容器 |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-attachment-local)完整列出了所有受支持的字段及其 JSDoc。
+
+### 录音如何存储
+
+录音按其 sha256 摘要逐字节存储——从不解码、规范化或重新编码——并额外建立一个扩展名与所存容器一致的硬链接别名，因此交给模型的宿主路径始终指向可解码的文件。准入会把声明的容器与部署的 `audioMediaTypes` 比对，拒绝空录音与超出上限的录音，并拒绝签名与声明相矛盾的字节。未覆盖录音成员方法的提供方公开空录音策略，并以 `ATTACHMENT_AUDIO_UNSUPPORTED` 拒绝 `saveAudio`/`readAudio`。
 
 ### 图片存储在哪里、会保留多久
 

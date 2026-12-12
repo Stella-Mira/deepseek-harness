@@ -49,8 +49,16 @@ Mount the plugin with no required configuration. The defaults below define what 
 | `imageCompressionConcurrency` | `2` | FIFO limit for concurrent normalization and request transforms |
 | `requestImageMinShrinkFactor` | `1.1` | Minimum divisor of the request image long edge after a hard-byte overflow; greater than one |
 | `requestImageByteHeadroom` | `0.95` | Fraction of the hard byte limit used to estimate the next size; in `(0, 1]` |
+| `maxAudioBytes` | `50 MiB` | Maximum encoded bytes accepted for one recording |
+| `maxAudiosPerMessage` | `8` | Maximum recording count accepted in one submitted message |
+| `maxMessageAudioBytes` | `200 MiB` | Maximum aggregate encoded recording bytes in one submitted message |
+| `audioMediaTypes` | WAV, MP3, M4A, AAC, OGG, FLAC, WebM | Containers accepted for recordings |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-attachment-local) is the exhaustive source for every accepted field and its JSDoc.
+
+### How recordings are stored
+
+A recording is stored byte-for-byte under its sha256 digest — never decoded, normalized, or re-encoded — plus one hard-linked alias whose extension matches the stored container, so a host path handed to a model always names a decodable file. Admission checks the declared container against the deployment's `audioMediaTypes`, rejects an empty or oversized recording, and rejects bytes whose signature contradicts the declaration. A provider that does not override the recording members advertises an empty recording policy and rejects `saveAudio`/`readAudio` with `ATTACHMENT_AUDIO_UNSUPPORTED`.
 
 ### Where your images are stored and how long they last
 

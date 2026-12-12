@@ -17,8 +17,17 @@ const IMAGE_ADMISSION_ERROR_CODES = [
 /** Caller-correctable attachment failure codes raised while admitting image input. */
 export type ImageAdmissionErrorCode = typeof IMAGE_ADMISSION_ERROR_CODES[number]
 
+/** Caller-correctable failures raised while admitting a recording. */
+const AUDIO_ADMISSION_ERROR_CODES = [
+  'UNSUPPORTED_AUDIO_TYPE',
+  'AUDIO_TOO_LARGE',
+  'INVALID_AUDIO',
+  'AUDIO_TYPE_MISMATCH',
+] as const
+
 const ATTACHMENT_ERROR_CODES = [
   ...IMAGE_ADMISSION_ERROR_CODES,
+  ...AUDIO_ADMISSION_ERROR_CODES,
   'INVALID_FILE_BASE64',
   'INVALID_ATTACHMENT_REF',
   'ATTACHMENT_CORRUPT',
@@ -28,6 +37,7 @@ const ATTACHMENT_ERROR_CODES = [
   'ATTACHMENT_PROJECTION_UNSUPPORTED',
   'IMAGE_REQUEST_TOO_LARGE',
   'ATTACHMENT_FILES_UNSUPPORTED',
+  'ATTACHMENT_AUDIO_UNSUPPORTED',
 ] as const
 
 /** Stable attachment failure codes used for protocol error routing. */

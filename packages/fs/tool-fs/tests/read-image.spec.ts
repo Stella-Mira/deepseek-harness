@@ -931,10 +931,10 @@ describe('image admission failures', () => {
 })
 
 describe('registration surface', () => {
-  it('registers only read_image without text guidance', async () => {
+  it('registers only the media read tools without text guidance', async () => {
     const ctx = await setup({ toolFs: { read: false, write: false, edit: false } })
     try {
-      expect(ctx.tools.getAll().map(tool => tool.name)).toEqual(['read_image'])
+      expect(ctx.tools.getAll().map(tool => tool.name).sort()).toEqual(['read_audio', 'read_image'])
       expect(ctx.tools.get('read_image')?.host).toBe('bound')
       expect((await ctx.systemPrompt.assemble()).sections.some(section => section.name.startsWith('tool:'))).toBe(false)
       await writeFile(join(dir, 'red.png'), PNG_1X1)
@@ -947,7 +947,7 @@ describe('registration surface', () => {
   })
 
   it('omits read_image while an attachment store is mounted when readImage is false', async () => {
-    const ctx = await setup({ toolFs: { readImage: false } })
+    const ctx = await setup({ toolFs: { readImage: false, readAudio: false } })
     expect(ctx.tools.getAll().map(tool => tool.name).sort()).toEqual(['apply_patch', 'edit', 'read', 'write'])
     expect(ctx.tools.get('read_image')).toBeUndefined()
     expect((await readImage(ctx, { file_path: 'red.png' }, agentOn('vision-model'))).isError).toBe(true)
@@ -966,11 +966,11 @@ describe('registration surface', () => {
       const attachment = await ctx.plugin(LocalAttachmentStore, { dshHome: home })
       const plugin = await ctx.plugin(ToolFs, { read: false, write: false, edit: false })
       const names = () => ctx.tools.getAll().map(tool => tool.name).sort()
-      expect(names()).toEqual(['read_image'])
+      expect(names()).toEqual(['read_audio', 'read_image'])
       await attachment.dispose()
       expect(names()).toEqual([])
       await ctx.plugin(LocalAttachmentStore, { dshHome: home })
-      expect(names()).toEqual(['read_image'])
+      expect(names()).toEqual(['read_audio', 'read_image'])
       await plugin.dispose()
       expect(names()).toEqual([])
     } finally {
@@ -991,18 +991,18 @@ describe('registration surface', () => {
     const attachmentsFiber = await ctx.plugin(LocalAttachmentStore, { dshHome: home })
     const toolFsFiber = await ctx.plugin(ToolFs)
     const names = () => ctx.tools.getAll().map(schema => schema.name).sort()
-    expect(names()).toEqual(['apply_patch', 'edit', 'read', 'read_image', 'write'])
+    expect(names()).toEqual(['apply_patch', 'edit', 'read', 'read_audio', 'read_image', 'write'])
 
     // Disposing only the attachment store tears down the scoped inject fiber:
-    // read_image withdraws while the unconditional tools stay registered.
+    // the media read tools withdraw while the unconditional tools stay registered.
     await attachmentsFiber.dispose()
     expect(names()).toEqual(['apply_patch', 'edit', 'read', 'write'])
 
     // Remounting the store restores the conditional registration.
     const remounted = await ctx.plugin(LocalAttachmentStore, { dshHome: home })
-    expect(names()).toEqual(['apply_patch', 'edit', 'read', 'read_image', 'write'])
+    expect(names()).toEqual(['apply_patch', 'edit', 'read', 'read_audio', 'read_image', 'write'])
 
-    // Disposing the whole plugin withdraws every tool, read_image included.
+    // Disposing the whole plugin withdraws every tool, the media reads included.
     await toolFsFiber.dispose()
     expect(names()).toEqual([])
     await remounted.dispose()

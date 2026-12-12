@@ -37,7 +37,8 @@ import { HarnessError } from './error.ts'
 import type { BuiltinLlmFailureCode } from './error.ts'
 import { normalizeLlmFailure } from './adapter-failure.ts'
 import {
-  contentHasFile, contentHasImage, fileHandleText, projectFilesToText, projectImagesForTextModel, projectToolUpdates,
+  contentHasAudio, contentHasFile, contentHasImage, fileHandleText, projectAudioForTextModel, projectFilesToText,
+  projectImagesForTextModel, projectToolUpdates,
 } from './content.ts'
 import type { FileAttachmentRef, ImageAttachmentRef, ImageRequestTarget } from '@deepseek-ai/dsh-attachment'
 
@@ -1101,6 +1102,14 @@ export class LlmRuntime extends TypertRemoteService {
         && !modelInfo.inputModalities.includes('image')
         && projectedMessages.some(message => contentHasImage(message.content))) {
         projectedMessages = projectImagesForTextModel(projectedMessages)
+      }
+      // A route whose model declares no audio input receives placeholder text
+      // for every recording, so a recorded turn replays on it instead of
+      // failing the adapter's content conversion.
+      if (modelInfo.inputModalities !== undefined
+        && !modelInfo.inputModalities.includes('audio')
+        && projectedMessages.some(message => contentHasAudio(message.content))) {
+        projectedMessages = projectAudioForTextModel(projectedMessages)
       }
       // Tool changes are logged on every route; the route's declared mode selects what it receives.
       const projectedTools = projectToolUpdates(projectedMessages, resolvedOptions.tools, modelInfo.toolUpdate, resolvedOptions.toolHistory)

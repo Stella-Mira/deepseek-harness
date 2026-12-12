@@ -1349,6 +1349,42 @@ describe('LlmRuntime', () => {
     expect(Object.isFrozen(seen[1]?.messages)).toBe(true)
   })
 
+  it('projects historical recordings to stable text for a route without audio input', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const seen: GenerateOptions[] = []
+    const adapter = new class extends ScriptedAdapter {
+      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return Promise.resolve({ provider, id: model, name: model, inputModalities: ['text', 'image'] })
+      }
+
+      override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+        seen.push(options)
+        yield * super.stream(options)
+      }
+    }(SCRIPT)
+    ctx.llm.registerAdapter(['route'], adapter)
+    const attachment = {
+      attachmentId: brandString<AttachmentId>(`sha256:${'b'.repeat(64)}`),
+      mediaType: 'audio/wav' as const,
+      bytes: 12,
+    }
+
+    await collect(ctx.llm.stream({
+      provider: 'route',
+      model: 'image-only',
+      messages: [createUserMessage({
+        content: [{ type: 'audio', attachment }],
+        source: { kind: 'test' },
+      })],
+    }))
+
+    expect(seen[0]?.messages[0]?.content).toEqual([{
+      type: 'text',
+      text: '[audio omitted because this model accepts no audio input; audio/wav, sha256:bbbbbbbb]',
+    }])
+  })
+
   it('passes cancellation through exact-model resolution', async () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)

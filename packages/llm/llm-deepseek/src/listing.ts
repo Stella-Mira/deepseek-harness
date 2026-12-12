@@ -1,9 +1,11 @@
 /** DeepSeek `GET /models` listing: one authenticated request and per-entry decoding. */
 import { APP_IDENTITY, attributionHeaders, LlmError } from '@deepseek-ai/dsh-llm'
-import type { LlmModelBadge, LlmModelBadgeTone, ModelModality } from '@deepseek-ai/dsh-llm'
+import type { LlmModelBadge, LlmModelBadgeTone } from '@deepseek-ai/dsh-llm'
 import { timeoutOf } from '@deepseek-ai/dsh-timeout'
+import type { DeepSeekInputModality } from './types.ts'
 
-const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly ModelModality[]
+/** Input modalities the Messages transport can carry; a recording has no Messages representation. */
+const LISTED_MODALITIES = ['text', 'image'] as const satisfies readonly DeepSeekInputModality[]
 const BADGE_TONES = ['neutral', 'info', 'success', 'warning'] as const satisfies readonly LlmModelBadgeTone[]
 const LANGUAGE_ID = /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/u
 const UNREADABLE_BADGE_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u
@@ -34,7 +36,7 @@ export type ClientRequirement =
 /** Capabilities a usable listing entry declares, in catalog vocabulary. */
 export interface ListedFacts {
   /** Accepted request modalities this build sends. */
-  readonly inputModalities: readonly ModelModality[]
+  readonly inputModalities: readonly DeepSeekInputModality[]
   /** Combined request and response context, when declared. */
   readonly contextWindow?: number
   /** Output capability, when declared. */
@@ -87,7 +89,7 @@ function fieldsOf(value: unknown): Fields | undefined {
 }
 
 /** Listed modalities this build sends, in listing order without repeats; `undefined` when the value is not an array. */
-function knownModalities(value: unknown): ModelModality[] | undefined {
+function knownModalities(value: unknown): DeepSeekInputModality[] | undefined {
   if (!Array.isArray(value)) return undefined
   const listed: readonly unknown[] = value
   return LISTED_MODALITIES.filter(modality => listed.includes(modality))

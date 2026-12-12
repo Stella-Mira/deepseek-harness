@@ -5,14 +5,19 @@ import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type {
+  AudioAttachmentLimits,
+  AudioAttachmentRef,
+  AudioMediaType,
   FileAttachmentRef,
   ImageAttachmentLimits,
   ImageAttachmentRef,
   ImageRequestTarget,
   RequestImageAttachment,
+  SaveAudioAttachment,
   SaveFileAttachment,
   SaveFileStreamAttachment,
   SaveImageAttachment,
+  StoredAudioAttachment,
   StoredImageAttachment,
 } from '@deepseek-ai/dsh-attachment'
 import { dshCachePath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
@@ -22,6 +27,7 @@ import { commitPreparedImageFile, normalizedImagePath, prepareImageFile, readIma
 import {
   readFileStreamVerbatim, saveFileStreamVerbatim, saveFileVerbatim, storedFilePath,
 } from './file-store.ts'
+import { readAudioVerbatim, saveAudioVerbatim, storedAudioPath } from './audio.ts'
 import { readRequestImageFile, requestImageVariantId } from './request-image.ts'
 import type { RequestImageResizePolicy } from './request-image.ts'
 
@@ -58,6 +64,17 @@ export const DEFAULT_NORMALIZED_IMAGE_MAX_PIXELS = 2048 * 2048
 export const DEFAULT_NORMALIZED_IMAGE_MAX_DIMENSION = 8192
 /** Default encoded-byte target for one stored normalized image. */
 export const DEFAULT_NORMALIZED_IMAGE_MAX_BYTES = 4 * 1024 * 1024
+/** Default maximum encoded bytes for one submitted recording; oversized recordings are refused, not shrunk. */
+export const DEFAULT_MAX_AUDIO_BYTES = 50 * 1024 * 1024
+/** Default maximum recordings in one prompt. */
+export const DEFAULT_MAX_AUDIOS_PER_MESSAGE = 8
+/** Default maximum aggregate recording bytes in one prompt. */
+export const DEFAULT_MAX_MESSAGE_AUDIO_BYTES = 200 * 1024 * 1024
+/** Containers the local provider stores when the deployment does not narrow them. */
+export const DEFAULT_AUDIO_MEDIA_TYPES: readonly AudioMediaType[] = Object.freeze([
+  'audio/wav', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/flac', 'audio/webm',
+] as const)
+
 /** Conservative default number of simultaneous native image transformations per store. */
 export const DEFAULT_IMAGE_COMPRESSION_CONCURRENCY = 2
 /** Maximum configurable native image transformations per store. */
@@ -89,6 +106,14 @@ export interface Config {
    * the smallest quality-ladder output is kept when no quality fits.
    */
   normalizedImageMaxBytes?: number
+  /** Maximum encoded bytes accepted for one submitted recording. Default: 50 MiB. */
+  maxAudioBytes?: number
+  /** Maximum recordings accepted in one submitted message. Default: 8. */
+  maxAudiosPerMessage?: number
+  /** Maximum aggregate encoded recording bytes accepted in one submitted message. Default: 200 MiB. */
+  maxMessageAudioBytes?: number
+  /** Containers accepted for submitted recordings. Default: WAV, MP3, M4A, AAC, OGG, FLAC, WebM. */
+  audioMediaTypes?: AudioMediaType[]
   /** Maximum simultaneous normalization or request-image transformations in this service instance. */
   imageCompressionConcurrency?: number
   /** Minimum long-edge shrink divisor after a request image exceeds its hard byte limit; must be greater than one. Default: 1.1. */
@@ -170,6 +195,13 @@ export class LocalAttachmentStore extends AttachmentStore {
     normalizedImageMaxBytes: z.number().step(1).min(1).default(DEFAULT_NORMALIZED_IMAGE_MAX_BYTES),
     requestImageMinShrinkFactor: z.number().min(1 + Number.EPSILON).max(Number.MAX_VALUE).default(DEFAULT_REQUEST_IMAGE_MIN_SHRINK_FACTOR),
     requestImageByteHeadroom: z.number().min(Number.MIN_VALUE).max(1).default(DEFAULT_REQUEST_IMAGE_BYTE_HEADROOM),
+    maxAudioBytes: z.number().step(1).min(1).default(DEFAULT_MAX_AUDIO_BYTES),
+    maxAudiosPerMessage: z.number().step(1).min(1).default(DEFAULT_MAX_AUDIOS_PER_MESSAGE),
+    maxMessageAudioBytes: z.number().step(1).min(1).default(DEFAULT_MAX_MESSAGE_AUDIO_BYTES),
+    audioMediaTypes: z.array(z.union([
+      z.const('audio/wav'), z.const('audio/mpeg'), z.const('audio/mp4'), z.const('audio/aac'),
+      z.const('audio/ogg'), z.const('audio/flac'), z.const('audio/webm'),
+    ])).default([...DEFAULT_AUDIO_MEDIA_TYPES]),
     imageCompressionConcurrency: z.number().step(1).min(1).max(MAX_IMAGE_COMPRESSION_CONCURRENCY)
       .default(DEFAULT_IMAGE_COMPRESSION_CONCURRENCY),
   })
@@ -177,6 +209,8 @@ export class LocalAttachmentStore extends AttachmentStore {
   /** Absolute versioned storage root. */
   readonly root: string
   readonly imageLimits: ImageAttachmentLimits
+  /** Resolved deployment policy for recordings. */
+  override readonly audioLimits: AudioAttachmentLimits
   /** Resolved provider-independent normalization policy. */
   readonly normalizationPolicy: Readonly<NormalizationPolicy>
   /** Resolved instance-level compression limit. */
@@ -198,6 +232,12 @@ export class LocalAttachmentStore extends AttachmentStore {
       maxImagePixels: config.maxImagePixels ?? DEFAULT_MAX_IMAGE_PIXELS,
       maxImageDimension: config.maxImageDimension ?? DEFAULT_MAX_IMAGE_DIMENSION,
       mediaTypes: Object.freeze(['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const),
+    })
+    this.audioLimits = Object.freeze({
+      maxAudioBytes: config.maxAudioBytes ?? DEFAULT_MAX_AUDIO_BYTES,
+      maxAudiosPerMessage: config.maxAudiosPerMessage ?? DEFAULT_MAX_AUDIOS_PER_MESSAGE,
+      maxMessageAudioBytes: config.maxMessageAudioBytes ?? DEFAULT_MAX_MESSAGE_AUDIO_BYTES,
+      mediaTypes: Object.freeze([...(config.audioMediaTypes ?? DEFAULT_AUDIO_MEDIA_TYPES)]),
     })
     this.normalizationPolicy = Object.freeze({
       maxPixels: config.normalizedImageMaxPixels ?? DEFAULT_NORMALIZED_IMAGE_MAX_PIXELS,
@@ -252,6 +292,18 @@ export class LocalAttachmentStore extends AttachmentStore {
 
   override imageHostPath(ref: ImageAttachmentRef): string {
     return normalizedImagePath(this.root, ref)
+  }
+
+  override async saveAudio(input: SaveAudioAttachment): Promise<AudioAttachmentRef> {
+    return saveAudioVerbatim(this.root, input, this.audioLimits)
+  }
+
+  override async readAudio(ref: AudioAttachmentRef, signal?: AbortSignal): Promise<StoredAudioAttachment> {
+    return readAudioVerbatim(this.root, ref, signal)
+  }
+
+  override audioHostPath(ref: AudioAttachmentRef): string {
+    return storedAudioPath(this.root, ref)
   }
 
   override async saveFile(input: SaveFileAttachment): Promise<FileAttachmentRef> {

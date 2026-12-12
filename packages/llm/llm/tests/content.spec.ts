@@ -4,6 +4,7 @@ import type { AttachmentStore, ImageMediaType } from '@deepseek-ai/dsh-attachmen
 import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   type ToolCallId,
+  contentHasAudio,
   contentHasFile,
   createDeveloperMessage,
   createToolResultMessage,
@@ -11,18 +12,31 @@ import {
   fileHandleText,
   projectFilesToText,
   offloadedImageText,
+  projectAudioForTextModel,
   projectImagesForTextModel,
   projectOffloadedImages,
   projectToolUpdates,
   requiredImageOffload,
   resolveImageAttachmentAccess,
   requestImageHandleText,
+  textOnlyAudioText,
 } from '../src/index.ts'
 import type { ContentBlock, RequestMessage, RequestUserInput, ToolHistory, ToolSchema } from '../src/index.ts'
 
 const source = { kind: 'test' as const }
 
 const OMITTED = '[omitted]'
+
+function audio(bytes: number): Extract<ContentBlock, { type: 'audio' }> {
+  return {
+    type: 'audio',
+    attachment: {
+      attachmentId: brandString<AttachmentId>(`sha256:${'b'.repeat(64)}`),
+      mediaType: 'audio/wav',
+      bytes,
+    },
+  }
+}
 
 function image(bytes: number, offloaded?: true): Extract<ContentBlock, { type: 'image' }> {
   return {
@@ -312,6 +326,61 @@ describe('projectImagesForTextModel', () => {
       { type: 'text', text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]' },
       { type: 'text', text: 'after' },
     ])
+  })
+})
+
+describe('audio content', () => {
+  it('detects recordings and projects them for a route without audio input', () => {
+    const declared = audio(12)
+    expect(contentHasAudio([{ type: 'text', text: 'lead' }, declared])).toBe(true)
+    expect(contentHasAudio([{ type: 'text', text: 'lead' }])).toBe(false)
+    expect(textOnlyAudioText(declared.attachment))
+      .toBe('[audio omitted because this model accepts no audio input; audio/wav, sha256:bbbbbbbb]')
+  })
+
+  it('returns recording-free history unchanged', () => {
+    const messages = [createUserMessage({ content: [{ type: 'text', text: 'plain' }], source })]
+    expect(projectAudioForTextModel(messages)).toBe(messages)
+  })
+
+  it('replaces direct recordings while retaining unaffected messages', () => {
+    const plain = createUserMessage({ content: [{ type: 'text', text: 'plain' }], source })
+    const unchangedTool = createToolResultMessage({
+      callId: brandString<ToolCallId>('text-only-audio'),
+      content: [{ type: 'text', text: 'unchanged' }],
+      isError: false,
+    })
+    const spoken = createUserMessage({
+      content: [{ type: 'text', text: 'lead' }, audio(12)],
+      source,
+    })
+    const spokenTool = createToolResultMessage({
+      callId: brandString<ToolCallId>('nested-audio'),
+      content: [
+        { type: 'text', text: 'before' },
+        audio(12),
+        { type: 'text', text: 'after' },
+      ],
+      isError: false,
+    })
+
+    const projected = projectAudioForTextModel([plain, spoken, unchangedTool, spokenTool])
+    expect(projected[0]).toBe(plain)
+    expect(projected[1]?.content).toEqual([
+      { type: 'text', text: 'lead' },
+      { type: 'text', text: '[audio omitted because this model accepts no audio input; audio/wav, sha256:bbbbbbbb]' },
+    ])
+    expect(projected[2]).toBe(unchangedTool)
+    expect(projected[3]?.content).toEqual([
+      { type: 'text', text: 'before' },
+      { type: 'text', text: '[audio omitted because this model accepts no audio input; audio/wav, sha256:bbbbbbbb]' },
+      { type: 'text', text: 'after' },
+    ])
+    // A recording beside another media block projects independently.
+    const mixed = createUserMessage({ content: [image(3), audio(12)], source })
+    expect(projectAudioForTextModel([mixed])[0]?.content).toEqual([image(3), {
+      type: 'text', text: '[audio omitted because this model accepts no audio input; audio/wav, sha256:bbbbbbbb]',
+    }])
   })
 })
 

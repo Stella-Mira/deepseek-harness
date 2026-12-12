@@ -5,7 +5,7 @@
  */
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { AudioAttachmentRef, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { MessageId, ToolCallId, ProviderRequestId, ReasoningEffortId } from './brand.ts'
 import type { Message, UserMessage } from './message.ts'
@@ -96,6 +96,20 @@ export interface ImageBlock {
 }
 
 /**
+ * A durable verbatim recording reference, valid in user content and tool
+ * results. A route receives the recording natively only when it declares
+ * `audio` input; a request for any other route carries deterministic
+ * placeholder text in its place, exactly as an image does for a text-only
+ * route. Nothing is normalized: the bytes the model receives are the bytes the
+ * attachment service stored.
+ */
+export interface AudioBlock {
+  type: 'audio'
+  /** Immutable verbatim bytes and display metadata owned by the attachment service. */
+  attachment: AudioAttachmentRef
+}
+
+/**
  * A durable verbatim file reference, valid in user content. Files never reach
  * a provider natively: request assembly projects every occurrence to
  * deterministic handle text (name, byte size, and the read-only saved path),
@@ -145,6 +159,7 @@ export interface ContentBlockMap {
   'text': TextBlock
   'reasoning': ReasoningBlock
   'image': ImageBlock
+  'audio': AudioBlock
   'file': FileBlock
   'tool-call': ToolCallBlock
   'tool-addition': ToolAdditionBlock
@@ -238,6 +253,7 @@ export interface LlmProviderInfo {
 export interface ModelModalityMap {
   text: 'text'
   image: 'image'
+  audio: 'audio'
 }
 
 /** Any declared provider model modality. */

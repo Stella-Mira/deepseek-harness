@@ -31,6 +31,26 @@ export interface ImageAttachmentRef {
   }
 }
 
+/** Audio containers accepted by the attachment audio path. */
+export type AudioMediaType = 'audio/wav' | 'audio/mpeg' | 'audio/mp4' | 'audio/aac' | 'audio/ogg' | 'audio/flac' | 'audio/webm'
+
+/**
+ * Durable, serializable reference to one immutable verbatim recording. Unlike
+ * images, a recording is never normalized or re-encoded: `attachmentId` is the
+ * sha256 digest of exactly the submitted bytes, so the media type and byte
+ * length describe the file the model receives.
+ */
+export interface AudioAttachmentRef {
+  /** Opaque content-addressed storage identifier; never a filesystem path or bearer URL. */
+  attachmentId: AttachmentId
+  /** Media type verified from the stored bytes. */
+  mediaType: AudioMediaType
+  /** Exact encoded byte length. */
+  bytes: number
+  /** Optional display name stripped of local path information. */
+  name?: string
+}
+
 /**
  * Durable, serializable reference to one verbatim stored file. Files are
  * stored byte-for-byte with no normalization; `attachmentId` is the sha256
@@ -79,6 +99,22 @@ export interface ImageAttachmentLimits {
   /** Maximum intrinsic width and maximum intrinsic height in pixels for one image. */
   maxImageDimension: number
   mediaTypes: readonly ImageMediaType[]
+}
+
+/**
+ * Deployment-resolved limits for recordings. A recording has no decoded
+ * geometry, so admission bounds its byte length, its count per message, its
+ * aggregate bytes, and its accepted containers.
+ */
+export interface AudioAttachmentLimits {
+  /** Maximum encoded bytes accepted for one submitted recording. */
+  maxAudioBytes: number
+  /** Maximum recordings accepted in one submitted message. */
+  maxAudiosPerMessage: number
+  /** Maximum aggregate encoded audio bytes accepted in one submitted message. */
+  maxMessageAudioBytes: number
+  /** Containers this deployment accepts. */
+  mediaTypes: readonly AudioMediaType[]
 }
 
 /** Base64-encoded image upload accompanying one wire request. */
@@ -135,6 +171,21 @@ export interface SaveImageAttachment {
 /** Stored image bytes returned after reference and digest verification. */
 export interface StoredImageAttachment {
   ref: ImageAttachmentRef
+  data: Uint8Array
+}
+
+/** Request to validate and durably commit one recording verbatim. */
+export interface SaveAudioAttachment {
+  data: Uint8Array
+  /** Caller-declared media type, checked against the deployed accepted containers. */
+  mediaType: AudioMediaType
+  /** Optional browser/provider display name; it is never interpreted as a path. */
+  name?: string
+}
+
+/** Stored recording bytes returned after reference and digest verification. */
+export interface StoredAudioAttachment {
+  ref: AudioAttachmentRef
   data: Uint8Array
 }
 

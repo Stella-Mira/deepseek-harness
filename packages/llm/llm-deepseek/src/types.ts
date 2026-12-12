@@ -10,6 +10,13 @@ import type {
 } from '@deepseek-ai/dsh-deepseek-llm-api-extensions'
 import type { DeepSeekFileStore, DeepSeekFilePolicy } from './file-store.ts'
 
+/**
+ * Request modalities the DeepSeek Messages transport can carry. They are a
+ * narrowing of the harness vocabulary, which is merge-extensible: a recording
+ * has no Messages representation, so a catalog entry can never declare it.
+ */
+export type DeepSeekInputModality = Extract<ModelModality, 'text' | 'image'>
+
 /** One optional model entry advertised by the direct-fetch adapter. */
 export interface DeepSeekCatalogModel {
   /** Wire model id accepted by the configured endpoint. */
@@ -23,7 +30,7 @@ export interface DeepSeekCatalogModel {
   /** Per-request output cap for this model; omission falls back to the profile's {@link DeepSeekConnectionOptions.maxTokens}. */
   maxTokens?: number
   /** Accepted request modalities; omission is text-only. */
-  inputModalities?: ModelModality[]
+  inputModalities?: DeepSeekInputModality[]
   /**
    * Total-pixel budget replacing the published token-grid projection for one
    * deterministic request preview, or the 512-by-512 `low` preset; omission

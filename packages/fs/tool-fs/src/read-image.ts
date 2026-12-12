@@ -262,6 +262,12 @@ function saveFailureDetail(error: AttachmentError, attachments: AttachmentStore,
         ? 'the 16-bit PNG could not be converted to the normalized 8-bit sRGB form; convert it to an 8-bit PNG/JPEG/WebP and retry'
         : undefined
     case 'TOO_MANY_IMAGES':
+    // Recording failures belong to read_audio; an image read never classifies them.
+    case 'UNSUPPORTED_AUDIO_TYPE':
+    case 'AUDIO_TOO_LARGE':
+    case 'INVALID_AUDIO':
+    case 'AUDIO_TYPE_MISMATCH':
+    case 'ATTACHMENT_AUDIO_UNSUPPORTED':
     case 'INVALID_IMAGE_BASE64':
     case 'INVALID_FILE_BASE64':
     case 'INVALID_ATTACHMENT_REF':

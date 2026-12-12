@@ -5,7 +5,7 @@ import type { RequestMessage } from './types.ts'
 import type { Message } from './message.ts'
 import type { MessageId } from './types.ts'
 import type {
-  AttachmentStore, FileAttachmentRef, ImageAttachmentRef, ImageMediaType, RequestImageAttachment,
+  AttachmentStore, AudioAttachmentRef, FileAttachmentRef, ImageAttachmentRef, ImageMediaType, RequestImageAttachment,
 } from '@deepseek-ai/dsh-attachment'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 
@@ -91,6 +91,16 @@ export function textOnlyImageText(ref: ImageAttachmentRef): string {
  * @param access - optional path resolved for the current tool execution world.
  * @returns attachment handle and request-image dimensions.
  */
+/**
+ * Stable text shown to a model route that does not accept recordings.
+ * @param ref - durable recording omitted from the request.
+ * @returns deterministic text-only placeholder.
+ */
+export function textOnlyAudioText(ref: AudioAttachmentRef): string {
+  const digest = String(ref.attachmentId).slice('sha256:'.length, 'sha256:'.length + 8)
+  return `[audio omitted because this model accepts no audio input; ${ref.mediaType}, sha256:${digest}]`
+}
+
 export function requestImageHandleText(
   ref: ImageAttachmentRef,
   version: Pick<RequestImageAttachment, 'width' | 'height'>,
@@ -136,6 +146,17 @@ export function contentHasImage(content: readonly ContentBlock[]): boolean {
  * @param content - typed model content blocks.
  * @returns whether any block is a file.
  */
+/**
+ * True when typed model content contains an audio block. This is the one audio
+ * walk shared by every audio policy (route capability gating and text-only
+ * serialization), so a consumer cannot silently diverge.
+ * @param content - typed model content blocks.
+ * @returns whether any block is a recording.
+ */
+export function contentHasAudio(content: readonly ContentBlock[]): boolean {
+  return content.some(block => block.type === 'audio')
+}
+
 export function contentHasFile(content: readonly ContentBlock[]): boolean {
   for (const block of content) {
     if (block.type === 'file') return true
@@ -289,6 +310,36 @@ export function projectImagesForTextModel(messages: readonly RequestMessage[]): 
   if (!messages.some(message => contentHasImage(message.content))) return messages
   return messages.map((message) => {
     const content = replaceImagesForTextModel(message.content)
+    return content === message.content ? message : { ...message, content }
+  })
+}
+
+/** Replace every recording occurrence for a route without audio input. */
+function replaceAudioForTextModel(blocks: readonly ContentBlock[]): ContentBlock[] {
+  let next: ContentBlock[] | undefined
+  for (const [index, block] of blocks.entries()) {
+    if (block.type === 'audio') {
+      next ??= blocks.slice(0, index)
+      next.push({ type: 'text', text: textOnlyAudioText(block.attachment) })
+      continue
+    }
+    next?.push(block)
+  }
+  return next ?? blocks as ContentBlock[]
+}
+
+/**
+ * Project request recording content into deterministic text for a route whose
+ * model declares no audio input. A recorded turn therefore replays on a
+ * text-only or image-only route as a placeholder naming the recording, instead
+ * of failing the request.
+ * @param messages - complete request inputs.
+ * @returns original inputs without recordings, otherwise copies with stable placeholders.
+ */
+export function projectAudioForTextModel(messages: readonly RequestMessage[]): readonly RequestMessage[] {
+  if (!messages.some(message => contentHasAudio(message.content))) return messages
+  return messages.map((message) => {
+    const content = replaceAudioForTextModel(message.content)
     return content === message.content ? message : { ...message, content }
   })
 }

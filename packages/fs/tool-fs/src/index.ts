@@ -1,5 +1,5 @@
 /**
- * Model-facing read, read_image, write, edit, and apply_patch tools over `ctx.fs`. This package owns schemas, validation,
+ * Model-facing read, read_image, read_audio, write, edit, and apply_patch tools over `ctx.fs`. This package owns schemas, validation,
  * read windows, formatting, and observation events, never a concrete provider. An optional
  * event policy supplies mutation guards; without one the tools use unconditional provider calls.
  * A call bound to a non-local execution host uses that host's files through the optional
@@ -16,6 +16,7 @@ import { applyWriteTool } from './write.ts'
 import { applyApplyPatchTool } from './apply-patch.ts'
 import { applyEditTool } from './edit.ts'
 import { applyReadImageTool } from './read-image.ts'
+import { applyReadAudioTool } from './read-audio.ts'
 import { READ_MAX_BYTES, READ_MAX_LINE_LENGTH } from './read-render.ts'
 import { FsSandboxController } from './sandbox.ts'
 import { CallFileSelection } from './exec-host.ts'
@@ -32,6 +33,8 @@ export interface Config {
   read?: boolean
   /** Register `read_image` while an attachment store is mounted. Defaults to true. */
   readImage?: boolean
+  /** Register `read_audio` while an attachment store is mounted. Defaults to true. */
+  readAudio?: boolean
   /** Register `write` and its guidance. Defaults to true. */
   write?: boolean
   /** Register `edit` and its guidance. Defaults to true. */
@@ -51,6 +54,7 @@ export interface Config {
 export const Config: z<Config> = z.object({
   read: z.boolean().default(true),
   readImage: z.boolean().default(true),
+  readAudio: z.boolean().default(true),
   write: z.boolean().default(true),
   edit: z.boolean().default(true),
   applyPatch: z.boolean(),
@@ -98,9 +102,12 @@ export function apply(ctx: Context, config: Config): void {
   // read_image is composition-conditional: without a mounted attachment store
   // the deployment cannot durably commit image bytes, so the tool never
   // registers; the execute body keeps a defensive re-check for direct callers.
-  if (resolved.readImage) {
-    ctx.inject(['attachments'], (imageCtx) => {
-      applyReadImageTool(imageCtx, selection)
+  if (resolved.readImage || resolved.readAudio) {
+    ctx.inject(['attachments'], (mediaCtx) => {
+      if (resolved.readImage) applyReadImageTool(mediaCtx, selection)
+      // read_audio is composition-conditional for the same reason: without a
+      // mounted store the deployment cannot durably commit recording bytes.
+      if (resolved.readAudio) applyReadAudioTool(mediaCtx, selection)
     })
   }
   // One escalation API shared by the mutating tools: advertisement gating,

@@ -464,7 +464,8 @@ export interface AppCastClientConfig {
 
 ## `@deepseek-ai/dsh-attachment-local`
 
-- `source`: [`packages/attachment/attachment-local/src/index.ts:70`](../packages/attachment/attachment-local/src/index.ts)
+- `refs`: [`AudioMediaType`](../packages/attachment/attachment/src/index.ts)
+- `source`: [`packages/attachment/attachment-local/src/index.ts:87`](../packages/attachment/attachment-local/src/index.ts)
 
 ```ts config-catalog
 /** Local attachment backend configuration. */
@@ -490,6 +491,14 @@ export interface Config {
    * the smallest quality-ladder output is kept when no quality fits.
    */
   normalizedImageMaxBytes?: number
+  /** Maximum encoded bytes accepted for one submitted recording. Default: 50 MiB. */
+  maxAudioBytes?: number
+  /** Maximum recordings accepted in one submitted message. Default: 8. */
+  maxAudiosPerMessage?: number
+  /** Maximum aggregate encoded recording bytes accepted in one submitted message. Default: 200 MiB. */
+  maxMessageAudioBytes?: number
+  /** Containers accepted for submitted recordings. Default: WAV, MP3, M4A, AAC, OGG, FLAC, WebM. */
+  audioMediaTypes?: AudioMediaType[]
   /** Maximum simultaneous normalization or request-image transformations in this service instance. */
   imageCompressionConcurrency?: number
   /** Minimum long-edge shrink divisor after a request image exceeds its hard byte limit; must be greater than one. Default: 1.1. */
@@ -5702,7 +5711,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-fs`
 
 - `inject`: `tools` · `fs` · `systemPrompt` · `workingDirectory`
-- `source`: [`packages/fs/tool-fs/src/index.ts:30`](../packages/fs/tool-fs/src/index.ts)
+- `source`: [`packages/fs/tool-fs/src/index.ts:31`](../packages/fs/tool-fs/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config (all optional — `Config` supplies the defaults). */
@@ -5711,6 +5720,8 @@ export interface Config {
   read?: boolean
   /** Register `read_image` while an attachment store is mounted. Defaults to true. */
   readImage?: boolean
+  /** Register `read_audio` while an attachment store is mounted. Defaults to true. */
+  readAudio?: boolean
   /** Register `write` and its guidance. Defaults to true. */
   write?: boolean
   /** Register `edit` and its guidance. Defaults to true. */
