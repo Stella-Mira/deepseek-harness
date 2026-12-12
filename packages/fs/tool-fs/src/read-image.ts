@@ -263,6 +263,8 @@ function saveFailureDetail(error: AttachmentError, attachments: AttachmentStore,
         : undefined
     case 'TOO_MANY_IMAGES':
     // Recording failures belong to read_audio; an image read never classifies them.
+    case 'TOO_MANY_AUDIOS':
+    case 'AUDIOS_TOO_LARGE':
     case 'UNSUPPORTED_AUDIO_TYPE':
     case 'AUDIO_TOO_LARGE':
     case 'INVALID_AUDIO':

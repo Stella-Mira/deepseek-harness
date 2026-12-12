@@ -461,6 +461,7 @@ export async function createSessionTestRemote(
       signal,
     ),
     attachment: request => remoteResult(() => direct.attachment(request)),
+    audioAttachment: request => remoteResult(() => direct.audioAttachment(request)),
     updateQueue: request => remoteResult(() => direct.updateQueue(request)),
     cancel: request => remoteResult(() => direct.cancel(request)),
     page: (request, signal = new AbortController().signal) => remoteResult(

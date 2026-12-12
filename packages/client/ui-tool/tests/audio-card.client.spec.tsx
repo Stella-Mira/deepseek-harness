@@ -12,7 +12,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/use-disclosure.ts'
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { Context } from '@deepseek-ai/cordis'
 import { contextMenuHook, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -88,11 +87,12 @@ const settled = (over?: Partial<ToolResultNode>): ToolResultNode => {
  * A renderSlot stub standing in for the attachment presentation plugin's
  * `tool.call.audio` player. The owner is the real `ToolAudioOwnerProps`.
  */
-const stubRenderSlot = (): PropsRenderSlots<'tool.call.audio'>['renderSlot'] => (
+const stubRenderSlot = (): PropsRenderSlots<'tool.call.audio'>['renderSlot'] =>
+  // The slot function is an intersection of generic signatures, which a Mock
+  // cannot structurally satisfy; the stub only needs the call records.
   vi.fn((_key: 'tool.call.audio', owner: ToolAudioOwnerProps) => (
     <span data-audio-id={owner.attachment.attachmentId} data-audio-cid={owner.attachment.mediaType} />
-  )) as unknown as PropsRenderSlots<'tool.call.audio'>['renderSlot']
-)
+  )) as never
 
 /** Authenticated loader stand-in; the stub player never resolves it. */
 const loadAudio: MessageAudioLoader = vi.fn(() => Promise.reject(new Error('not used')))
@@ -148,7 +148,7 @@ describe('ReadAudioRow', () => {
     phase: 'ready',
     projectionsBySession: {}, jobsBySession: {},
     currentAddress: undefined,
-  } as unknown as SessionListState)
+  } as never)
 
   const rowProps = (
     block: StartedToolCall | ToolResultNode,
@@ -255,7 +255,9 @@ describe('ReadAudioRow', () => {
         registered.push(options)
         return () => undefined
       },
-    } } as unknown as Context
+    } } as never
+    // The registrant only reads `slots`, so the fixture stands in for the
+    // widened Cordis context.
     readAudioToolview.apply(ctx)
     expect(registered).toMatchObject([{
       name: 'tool.call.toolview',

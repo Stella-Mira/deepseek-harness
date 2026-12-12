@@ -209,6 +209,9 @@ function saveFailureDetail(error: AttachmentError, attachments: AttachmentStore,
     case 'IMAGE_TOO_LARGE':
     case 'IMAGE_TOO_MANY_PIXELS':
     case 'IMAGE_DIMENSION_TOO_LARGE':
+    // A batch bound belongs to the seam's batch entry, not to this single-file read.
+    case 'TOO_MANY_AUDIOS':
+    case 'AUDIOS_TOO_LARGE':
     case 'INVALID_FILE_BASE64':
     case 'INVALID_ATTACHMENT_REF':
     case 'ATTACHMENT_CORRUPT':

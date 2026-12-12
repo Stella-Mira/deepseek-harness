@@ -24,6 +24,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import { AttachmentError, AttachmentStore } from '@deepseek-ai/dsh-attachment'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type {
   AudioAttachmentLimits,
   AudioAttachmentRef,
@@ -43,7 +44,6 @@ import {
   audioMediaTypeForPath,
   audioRefFromValue,
   formatAudioReadOutput,
-  type AudioReadValue,
 } from '../src/read-audio.ts'
 
 /** One second of 16 kHz mono PCM16 samples as a canonical WAV file. */
@@ -421,7 +421,7 @@ class FailingAudioStore extends AttachmentStore {
     throw new Error('read_audio never reads images')
   }
 
-  saveFile(_input: unknown): Promise<FileAttachmentRef> {
+  override saveFile(_input: unknown): Promise<FileAttachmentRef> {
     throw new Error('read_audio never stores files')
   }
 
@@ -497,6 +497,8 @@ describe('attachment failures', () => {
     'ATTACHMENT_PROJECTION_UNSUPPORTED',
     'IMAGE_REQUEST_TOO_LARGE',
     'ATTACHMENT_FILES_UNSUPPORTED',
+    'TOO_MANY_AUDIOS',
+    'AUDIOS_TOO_LARGE',
   ] as const)('passes the unrelated %s failure through unchanged', async (code) => {
     const result = await failingSave(() => new AttachmentError(`store reported ${code}`, code))
     expect(text(result)).toContain(`store reported ${code}`)
@@ -533,7 +535,7 @@ describe('nameless reference', () => {
   class NamelessAudioStore extends FailingAudioStore {
     override saveAudio(input: { data: Uint8Array }): Promise<AudioAttachmentRef> {
       return Promise.resolve({
-        attachmentId: brandString<'sha256:00'>('sha256:00'),
+        attachmentId: brandString<AttachmentId>('sha256:00'),
         mediaType: 'audio/wav',
         bytes: input.data.byteLength,
       })
@@ -546,10 +548,11 @@ describe('nameless reference', () => {
     await ctx.plugin(NamelessAudioStore)
     const result = await readAudio(ctx, { file_path: 'voice.wav' }, agentOn('listening-model'))
     expect(result.isError).toBe(false)
-    const value = result.value as AudioReadValue
-    expect(value.audio).toEqual({ attachmentId: 'sha256:00', mediaType: 'audio/wav', bytes: wav(1).byteLength })
-    const block = result.content[1] as { type: string; attachment: Record<string, unknown> }
-    expect(block.attachment).not.toHaveProperty('name')
+    expect(result.value).toMatchObject({
+      audio: { attachmentId: 'sha256:00', mediaType: 'audio/wav', bytes: wav(1).byteLength },
+    })
+    expect(result.content[1]).toMatchObject({ type: 'audio' })
+    expect(result.content[1]).not.toHaveProperty('attachment.name')
   })
 })
 

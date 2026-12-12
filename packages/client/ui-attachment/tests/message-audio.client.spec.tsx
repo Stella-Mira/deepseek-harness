@@ -24,8 +24,10 @@ const unnamed: AudioAttachmentRef = { attachmentId: attachment.attachmentId, med
 
 describe('MessageAudio', () => {
   it('plays a cached URL without a round trip', () => {
-    const load = vi.fn(() => Promise.reject(new Error('not called'))) as unknown as MessageAudioLoader
-    load.peek = () => 'blob:cached'
+    const load: MessageAudioLoader = Object.assign(
+      vi.fn((_attachment: AudioAttachmentRef) => Promise.reject(new Error('not called'))),
+      { peek: () => 'blob:cached' },
+    )
     const view = render(<MessageAudio attachment={named} loadAudio={load} />)
     const player = view.container.querySelector('audio')
     expect(player?.getAttribute('src')).toBe('blob:cached')
@@ -37,7 +39,9 @@ describe('MessageAudio', () => {
 
   it('loads the recording when nothing is cached', async () => {
     let resolve: ((url: string) => void) | undefined
-    const load = vi.fn(() => new Promise<string>((done) => { resolve = done })) as unknown as MessageAudioLoader
+    const load: MessageAudioLoader = vi.fn(
+      (_attachment: AudioAttachmentRef) => new Promise<string>((done) => { resolve = done }),
+    )
     const view = render(<MessageAudio attachment={named} loadAudio={load} />)
     expect(view.container.querySelector('audio')).toBeNull()
     expect(load).toHaveBeenCalledExactlyOnceWith(named)
@@ -47,12 +51,12 @@ describe('MessageAudio', () => {
 
   it('offers a retry named after the recording, and plays once it succeeds', async () => {
     let attempt = 0
-    const load = vi.fn(() => {
+    const load: MessageAudioLoader = vi.fn((_attachment: AudioAttachmentRef) => {
       attempt += 1
       return attempt === 1
         ? Promise.reject(new Error('read failed'))
         : Promise.resolve('blob:retried')
-    }) as unknown as MessageAudioLoader
+    })
     const view = render(<MessageAudio attachment={named} loadAudio={load} />)
     const retry = await view.findByRole('button')
     expect(retry.textContent).toBe('meeting.wav')
@@ -63,7 +67,7 @@ describe('MessageAudio', () => {
   })
 
   it('names the container when a failed read has no recording name', async () => {
-    const load = vi.fn(() => Promise.reject(new Error('read failed'))) as unknown as MessageAudioLoader
+    const load: MessageAudioLoader = vi.fn((_attachment: AudioAttachmentRef) => Promise.reject(new Error('read failed')))
     const view = render(<MessageAudio attachment={unnamed} loadAudio={load} />)
     const retry = await view.findByRole('button')
     expect(retry.textContent).toBe('audio/mpeg')
