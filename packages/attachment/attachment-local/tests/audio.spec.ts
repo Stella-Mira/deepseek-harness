@@ -157,6 +157,35 @@ describe('saveAudio', () => {
   })
 })
 
+describe('saveAudios', () => {
+  it('commits an ordered batch and keeps every member readable', async () => {
+    const service = store()
+    const first = wav(1)
+    const refs = await service.saveAudios([
+      { data: first, mediaType: 'audio/wav' },
+      { data: MP3, mediaType: 'audio/mpeg' },
+    ])
+    expect(refs).toHaveLength(2)
+    expect(refs.map(ref => ref.mediaType)).toEqual(['audio/wav', 'audio/mpeg'])
+    expect((await service.readAudio(refs[0]!)).data).toEqual(first)
+    expect((await service.readAudio(refs[1]!)).data).toEqual(MP3)
+  })
+
+  it('refuses a batch before writing any member', async () => {
+    const narrowed = store({ maxAudiosPerMessage: 1 })
+    await expect(narrowed.saveAudios([
+      { data: MP3, mediaType: 'audio/mpeg' },
+      { data: MP3, mediaType: 'audio/mpeg' },
+    ])).rejects.toMatchObject({ code: 'TOO_MANY_AUDIOS' })
+    const tiny = store({ maxMessageAudioBytes: 4 })
+    await expect(tiny.saveAudios([{ data: wav(1), mediaType: 'audio/wav' }]))
+      .rejects.toMatchObject({ code: 'AUDIOS_TOO_LARGE' })
+    const noMp3 = store({ audioMediaTypes: ['audio/wav'] })
+    await expect(noMp3.saveAudios([{ data: MP3, mediaType: 'audio/mpeg' }]))
+      .rejects.toMatchObject({ code: 'UNSUPPORTED_AUDIO_TYPE' })
+  })
+})
+
 describe('readAudio', () => {
   it('refuses an invalid reference and a missing object', async () => {
     const service = store()
