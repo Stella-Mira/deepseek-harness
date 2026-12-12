@@ -3,7 +3,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { InboxState, InboxTarget } from '@deepseek-ai/dsh-agent/types'
 import { base64ToBytes, randomUUID } from '@deepseek-ai/dsh-util-crypto'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { AudioAttachmentRef, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { UserMessage } from '@deepseek-ai/dsh-llm/types'
@@ -354,6 +354,22 @@ export class Session implements SessionFace {
     attachment: ImageAttachmentRef,
   ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array<ArrayBuffer> }>> {
     const result = await this.remote.session.attachment({
+      sessionId: this.sessionId,
+      attachment,
+    })
+    if (!result.ok) return result
+    return { ok: true, value: { attachment: result.value.attachment, data: base64ToBytes(result.value.data) } }
+  }
+
+  /**
+   * Resolve one stored recording into browser-consumable bytes using this Session's gateway permission scope.
+   * @param attachment - complete recording reference from the folded session log.
+   * @returns the supplied reference after storage verification, and decoded bytes.
+   */
+  async readAudioAttachment(
+    attachment: AudioAttachmentRef,
+  ): Promise<RemoteResult<{ attachment: AudioAttachmentRef; data: Uint8Array<ArrayBuffer> }>> {
+    const result = await this.remote.session.audioAttachment({
       sessionId: this.sessionId,
       attachment,
     })

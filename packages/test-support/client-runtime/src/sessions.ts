@@ -1,6 +1,6 @@
 /** Test-owned Session Controller faces over declarative fixtures. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { AudioAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import {
   createScope, MutableSessionEventSource, scopeOf, SESSION_SEARCH_RESULT_LIMIT,
 } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -133,6 +133,15 @@ export class FixtureSession implements SessionFace {
    */
   readAttachment(_attachment: ImageAttachmentRef): never {
     throw new Error(`test session "${this.sessionId}": readAttachment is not stubbed — supply it on the fixture's session face`)
+  }
+
+  /**
+   * Fail-loud stub; supply `readAudioAttachment` on the fixture's session face to exercise it.
+   * @param _attachment - complete durable recording reference.
+   * @returns never — always throws.
+   */
+  readAudioAttachment(_attachment: AudioAttachmentRef): never {
+    throw new Error(`test session "${this.sessionId}": readAudioAttachment is not stubbed — supply it on the fixture's session face`)
   }
 
   /**

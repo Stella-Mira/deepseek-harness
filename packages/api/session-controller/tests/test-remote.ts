@@ -44,6 +44,8 @@ import SessionController from '../src/index.ts'
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,
+  SessionAudioAttachmentRequest,
+  SessionAudioAttachmentValue,
   SessionCancelRequest,
   SessionCancelValue,
   SessionControlFrame,
@@ -81,6 +83,7 @@ export interface TestSessionRemote {
   fork(request: SessionForkRequest): Promise<RemoteResult<SessionForkValue>>
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
+  audioAttachment(request: SessionAudioAttachmentRequest): Promise<RemoteResult<SessionAudioAttachmentValue>>
   updateQueue(request: SessionUpdateQueueRequest): Promise<RemoteResult<SessionUpdateQueueValue>>
   cancel(request: SessionCancelRequest): Promise<RemoteResult<SessionCancelValue>>
   page(request: SessionPageRequest, signal?: AbortSignal): Promise<RemoteResult<SessionEventsPage>>

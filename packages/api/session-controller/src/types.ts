@@ -2,7 +2,7 @@
 
 import type {} from '@deepseek-ai/dsh-agent/types'
 import type {
-  ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
+  AudioAttachmentRef, ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/types'
@@ -292,6 +292,20 @@ export interface SessionAttachmentRequest {
 export interface SessionAttachmentValue {
   /** Supplied reference after ID, format, byte length, and dimensions verification; display fields are preserved. */
   readonly attachment: ImageAttachmentRef
+  readonly data: string
+}
+
+/** Durable recording read request. */
+export interface SessionAudioAttachmentRequest {
+  /** Gateway permission scope only; neither Session existence nor its recording references are checked. */
+  readonly sessionId: SessionId
+  readonly attachment: AudioAttachmentRef
+}
+
+/** Durable recording read response value. */
+export interface SessionAudioAttachmentValue {
+  /** Supplied reference after ID, container, and byte-length verification; display fields are preserved. */
+  readonly attachment: AudioAttachmentRef
   readonly data: string
 }
 

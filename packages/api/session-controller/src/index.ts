@@ -28,6 +28,8 @@ import { ArchivedSessionGate } from './archived-session-gate.ts'
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,
+  SessionAudioAttachmentRequest,
+  SessionAudioAttachmentValue,
   SessionCancelRequest,
   SessionCancelValue,
   SessionControlFrame,
@@ -313,6 +315,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('attachment')
   attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue> {
     return this.commands.attachment(request)
+  }
+
+  /**
+   * Read one recording from the attachment store after gateway authorization.
+   * @param request - recording reference and gateway permission scope; Session existence is not checked.
+   * @returns the durable attachment reference and base64-encoded bytes.
+   */
+  @Remote('audioAttachment')
+  audioAttachment(request: SessionAudioAttachmentRequest): Promise<SessionAudioAttachmentValue> {
+    return this.commands.audioAttachment(request)
   }
 
   /**

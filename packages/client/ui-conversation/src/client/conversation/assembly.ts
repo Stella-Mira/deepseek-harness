@@ -1,6 +1,6 @@
 /** Per-Session target-neutral Conversation assembly. */
 import { Service, type Context } from '@deepseek-ai/cordis'
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { AudioAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {
   ISessions, SessionBinding, SessionEventSource, SessionEventWindow,
 } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -21,7 +21,7 @@ import { inspectRequestPrompt } from '../contract/request-inspection.ts'
 import { inspectSystemPrompt, type SystemPromptState } from '../contract/system-prompt.ts'
 import { ConversationNodeAssembler, ConversationUpdateError } from './assembler.ts'
 import { ConversationEventRegistry } from './event-registry.ts'
-import { HistoricalImageCache } from './historical-images.ts'
+import { HistoricalAudioCache, HistoricalImageCache } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
 import { ConversationGroupRegistry } from './group-registry.ts'
 import { ConversationInteractionRegistry } from './interaction-registry.ts'
@@ -321,6 +321,7 @@ export class UiConversation extends Service {
   readonly interactions: ConversationInteractionRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
+  private readonly recordings: HistoricalAudioCache
 
   /**
    * @param ctx - owning Client context.
@@ -334,6 +335,7 @@ export class UiConversation extends Service {
     this.userText = new UserTextRegistry(ctx)
     this.interactions = new ConversationInteractionRegistry(ctx)
     this.images = new HistoricalImageCache(ctx, sessions)
+    this.recordings = new HistoricalAudioCache(ctx, sessions)
     const rebuild = (): void => {
       for (const record of this.bindings.values) record.binding.rebuild()
     }
@@ -441,6 +443,27 @@ export class UiConversation extends Service {
    */
   seedImageUrl(sessionId: SessionId, attachment: ImageAttachmentRef, url: string): boolean {
     return this.images.seed(sessionId, attachment, url)
+  }
+
+  /**
+   * Resolve one Gateway-authorized durable recording URL, cached per Session so
+   * every tool card shares one read and one browser URL.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
+   * @param attachment - Durable recording reference from a session event.
+   * @returns browser URL valid until the Session binding is released.
+   */
+  audioUrl(sessionId: SessionId, attachment: AudioAttachmentRef): Promise<string> {
+    return this.recordings.resolve(sessionId, attachment)
+  }
+
+  /**
+   * Read a cached durable recording URL synchronously when one is available.
+   * @param sessionId - Session binding that owns the cached URL lifetime.
+   * @param attachment - Durable recording reference from a session event.
+   * @returns canonical URL, if cached.
+   */
+  peekAudioUrl(sessionId: SessionId, attachment: AudioAttachmentRef): string | undefined {
+    return this.recordings.peek(sessionId, attachment)
   }
 
   /**

@@ -37,6 +37,8 @@ import {
 import type {
   SessionAttachmentRequest,
   SessionAttachmentValue,
+  SessionAudioAttachmentRequest,
+  SessionAudioAttachmentValue,
   SessionCancelRequest,
   SessionCancelValue,
   SessionCreateRequest,
@@ -463,6 +465,26 @@ export class SessionCommandController {
         throw new RemoteError('session/attachment-invalid', error.message, { reason: error.code })
       }
       throw new RemoteError('gateway/internal', 'Unable to read image attachment.', {})
+    }
+  }
+
+  /**
+   * Read one durable recording using the supplied reference without consulting Session history.
+   * @param request - recording reference and gateway permission scope; Session existence is not checked.
+   * @returns the durable attachment reference and base64-encoded bytes.
+   */
+  async audioAttachment(request: SessionAudioAttachmentRequest): Promise<SessionAudioAttachmentValue> {
+    try {
+      const stored = await this.ctx.attachments.readAudio(request.attachment)
+      return {
+        attachment: stored.ref,
+        data: Buffer.from(stored.data).toString('base64'),
+      }
+    } catch (error) {
+      if (error instanceof AttachmentError) {
+        throw new RemoteError('session/attachment-invalid', error.message, { reason: error.code })
+      }
+      throw new RemoteError('gateway/internal', 'Unable to read recording attachment.', {})
     }
   }
 
