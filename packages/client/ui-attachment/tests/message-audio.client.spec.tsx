@@ -49,6 +49,22 @@ describe('MessageAudio', () => {
     await waitFor(() => { expect(view.container.querySelector('audio')?.getAttribute('src')).toBe('blob:loaded') })
   })
 
+  it('ignores a read that settles after the element unmounts', async () => {
+    const success = Promise.withResolvers<string>()
+    const loadOk: MessageAudioLoader = vi.fn((_attachment: AudioAttachmentRef) => success.promise)
+    const view = render(<MessageAudio attachment={named} loadAudio={loadOk} />)
+    view.unmount()
+    await act(async () => { success.resolve('blob:late') })
+    expect(loadOk).toHaveBeenCalledTimes(1)
+
+    const failure = Promise.withResolvers<string>()
+    const loadFailed: MessageAudioLoader = vi.fn((_attachment: AudioAttachmentRef) => failure.promise)
+    const second = render(<MessageAudio attachment={named} loadAudio={loadFailed} />)
+    second.unmount()
+    await act(async () => { failure.reject(new Error('late failure')) })
+    expect(loadFailed).toHaveBeenCalledTimes(1)
+  })
+
   it('offers a retry named after the recording, and plays once it succeeds', async () => {
     let attempt = 0
     const load: MessageAudioLoader = vi.fn((_attachment: AudioAttachmentRef) => {
