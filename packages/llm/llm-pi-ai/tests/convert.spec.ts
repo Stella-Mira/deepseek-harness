@@ -66,10 +66,11 @@ function attachmentStore(readImageRequest: (
   policy: ImageRequestTarget,
   signal?: AbortSignal,
 ) => Promise<RequestImageAttachment>): AttachmentStore {
-  return {
+  const store: Partial<AttachmentStore> = {
     readImageRequest, imageHostPath: () => undefined,
     audioLimits: { maxAudioBytes: 0, maxAudiosPerMessage: 0, maxMessageAudioBytes: 0, mediaTypes: [] },
-  } as unknown as AttachmentStore
+  }
+  return store as AttachmentStore
 }
 
 function imageContext(attachments: AttachmentStore) {

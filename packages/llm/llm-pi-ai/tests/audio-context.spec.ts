@@ -42,13 +42,11 @@ function audioStore(
   maxMessageAudioBytes = 0,
 ): AudioStoreDouble {
   const spy = vi.fn(read)
-  return {
-    store: {
-      readAudio: spy,
-      audioLimits: { maxAudioBytes: 0, maxAudiosPerMessage: 0, maxMessageAudioBytes, mediaTypes: [] },
-    } as unknown as AttachmentStore,
-    read: spy,
+  const store: Partial<AttachmentStore> = {
+    readAudio: spy,
+    audioLimits: { maxAudioBytes: 0, maxAudiosPerMessage: 0, maxMessageAudioBytes, mediaTypes: [] },
   }
+  return { store: store as AttachmentStore, read: spy }
 }
 
 const mediaContext = (double: AudioStoreDouble) => ({ attachments: double.store, resolveImageAccess: () => undefined })
