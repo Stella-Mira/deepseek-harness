@@ -151,8 +151,7 @@ describe('pi-ai audio projection', () => {
 
   it('reports a non-Error store rejection without inventing a message', async () => {
     // A store provider may reject with a non-Error value; the report must not invent a message.
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
-    const double = audioStore(() => Promise.reject('object missing'))
+    const double = audioStore(() => { throw 'object missing' })
     await expect(toPiContext(request([
       user([{ type: 'audio', attachment: recording }]),
     ]), mediaContext(double))).rejects.toThrow(/could not read recording "meeting.wav": object missing/u)
