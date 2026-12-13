@@ -1,8 +1,32 @@
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index 433aa30..f79885f 100644
+index add2925..fed99f5 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
-@@ -387,6 +387,11 @@ export const stream = (model, context, options) => {
+@@ -63,6 +63,23 @@ function isThinkingContentBlock(block) {
+ function isToolCallBlock(block) {
+     return block.type === "toolCall";
+ }
++/** The OpenAI `input_audio.format` token for one recording container. */
++const AUDIO_FORMATS = {
++    "audio/wav": "wav",
++    "audio/wave": "wav",
++    "audio/x-wav": "wav",
++    "audio/mpeg": "mp3",
++    "audio/mp3": "mp3",
++    "audio/mp4": "m4a",
++    "audio/aac": "aac",
++    "audio/ogg": "ogg",
++    "audio/flac": "flac",
++    "audio/webm": "webm",
++};
++/** Map a recording media type to the container token the endpoint expects; unmapped types pass their subtype through. */
++function audioFormat(mimeType) {
++    return AUDIO_FORMATS[mimeType.toLowerCase()] ?? (mimeType.split("/")[1]?.split(";")[0] ?? "wav");
++}
+ function isImageContentBlock(block) {
+     return block.type === "image";
+ }
+@@ -388,6 +405,11 @@ export const stream = (model, context, options) => {
                              if (!block.name && name) {
                                  block.name = name;
                              }
@@ -14,7 +38,23 @@ index 433aa30..f79885f 100644
                              let delta = "";
                              const input = state.input;
                              if (toolCall.function?.arguments && input.kind === "json") {
-@@ -966,6 +971,9 @@ export function convertMessages(model, context, compat, options) {
+@@ -882,6 +904,15 @@ export function convertMessages(model, context, compat, options) {
+                             text: sanitizeSurrogates(item.text),
+                         };
+                     }
++                    else if (item.type === "audio") {
++                        return {
++                            type: "input_audio",
++                            input_audio: {
++                                data: item.data,
++                                format: audioFormat(item.mimeType),
++                            },
++                        };
++                    }
+                     else {
+                         return {
+                             type: "image_url",
+@@ -967,6 +998,9 @@ export function convertMessages(model, context, compat, options) {
                              },
                          };
                      }
@@ -24,7 +64,7 @@ index 433aa30..f79885f 100644
                      return {
                          id: tc.id,
                          type: "function",
-@@ -973,6 +981,7 @@ export function convertMessages(model, context, compat, options) {
+@@ -974,6 +1008,7 @@ export function convertMessages(model, context, compat, options) {
                              name: tc.name,
                              arguments: JSON.stringify(tc.arguments),
                          },
@@ -32,3 +72,139 @@ index 433aa30..f79885f 100644
                      };
                  });
              }
+@@ -1003,6 +1038,7 @@ export function convertMessages(model, context, compat, options) {
+         }
+         else if (msg.role === "toolResult") {
+             const imageBlocks = [];
++            const audioBlocks = [];
+             let j = i;
+             for (; j < transformedMessages.length && transformedMessages[j].role === "toolResult"; j++) {
+                 const toolMsg = transformedMessages[j];
+@@ -1012,9 +1048,16 @@ export function convertMessages(model, context, compat, options) {
+                     .map((block) => block.text)
+                     .join("\n");
+                 const hasImages = toolMsg.content.some((c) => c.type === "image");
+-                // Always send tool result with text (or placeholder if only images)
++                const hasAudio = toolMsg.content.some((c) => c.type === "audio");
++                // Always send tool result with text (or placeholder if only attachments)
+                 const hasText = textResult.trim().length > 0;
+-                const toolResultText = hasText ? textResult : hasImages ? "(see attached image)" : "(no tool output)";
++                const toolResultText = hasText
++                    ? textResult
++                    : hasImages
++                        ? "(see attached image)"
++                        : hasAudio
++                            ? "(see attached audio)"
++                            : "(no tool output)";
+                 // Some providers require the 'name' field in tool results
+                 const toolResultMsg = {
+                     role: "tool",
+@@ -1037,9 +1080,47 @@ export function convertMessages(model, context, compat, options) {
+                         }
+                     }
+                 }
++                if (hasAudio && model.input.includes("audio")) {
++                    for (const block of toolMsg.content) {
++                        if (block.type === "audio") {
++                            audioBlocks.push({
++                                type: "input_audio",
++                                input_audio: {
++                                    data: block.data,
++                                    format: audioFormat(block.mimeType),
++                                },
++                            });
++                        }
++                    }
++                }
+             }
+             i = j - 1;
+-            if (imageBlocks.length > 0) {
++            if (audioBlocks.length > 0) {
++                if (imageBlocks.length > 0) {
++                    if (compat.requiresAssistantAfterToolResult) {
++                        params.push({
++                            role: "assistant",
++                            content: "I have processed the tool results.",
++                        });
++                    }
++                    params.push({
++                        role: "user",
++                        content: [
++                            { type: "text", text: "Attached image(s) from tool result:" },
++                            ...imageBlocks,
++                        ],
++                    });
++                }
++                params.push({
++                    role: "user",
++                    content: [
++                        { type: "text", text: "Attached audio from tool result:" },
++                        ...audioBlocks,
++                    ],
++                });
++                lastRole = "user";
++            }
++            else if (imageBlocks.length > 0) {
+                 if (compat.requiresAssistantAfterToolResult) {
+                     params.push({
+                         role: "assistant",
+diff --git a/dist/providers/model-schema.d.ts b/dist/providers/model-schema.d.ts
+index c40837f..540a30a 100644
+--- a/dist/providers/model-schema.d.ts
++++ b/dist/providers/model-schema.d.ts
+@@ -6,7 +6,7 @@ export declare const CACHE_RETENTIONS: readonly ["none", "short", "long"];
+ export declare const MODEL_PROMPT_CACHE_RETENTIONS: readonly ["short", "long"];
+ export declare const ThinkingLevelSchema: import("@earendil-works/pi-schema").Schema<"high" | "low" | "max" | "medium" | "minimal" | "xhigh">;
+ export declare const ModelThinkingLevelSchema: import("@earendil-works/pi-schema").Schema<"high" | "low" | "max" | "medium" | "minimal" | "off" | "xhigh">;
+-export declare const ModelInputModalitySchema: import("@earendil-works/pi-schema").Schema<"image" | "text">;
++export declare const ModelInputModalitySchema: import("@earendil-works/pi-schema").Schema<"audio" | "image" | "text">;
+ export declare const CacheRetentionSchema: import("@earendil-works/pi-schema").Schema<"long" | "none" | "short">;
+ export declare const ThinkingLevelMapSchema: import("@earendil-works/pi-schema").Schema<{
+     off?: string | null | undefined;
+diff --git a/dist/providers/model-schema.js b/dist/providers/model-schema.js
+index f83eee5..e314386 100644
+--- a/dist/providers/model-schema.js
++++ b/dist/providers/model-schema.js
+@@ -2,7 +2,7 @@ import { arr, int, nul, num, oneOf, opt, str, union, } from "@earendil-works/pi-
+ import { openObject as object } from "./schema-builders.js";
+ export const THINKING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"];
+ export const MODEL_THINKING_LEVELS = ["off", ...THINKING_LEVELS];
+-export const MODEL_INPUT_MODALITIES = ["text", "image"];
++export const MODEL_INPUT_MODALITIES = ["text", "image", "audio"];
+ export const CACHE_RETENTIONS = ["none", "short", "long"];
+ export const MODEL_PROMPT_CACHE_RETENTIONS = ["short", "long"];
+ export const ThinkingLevelSchema = oneOf(THINKING_LEVELS);
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+index b09fa45..f190713 100644
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -288,6 +288,11 @@ export interface ImageContent {
+     data: string;
+     mimeType: string;
+ }
++export interface AudioContent {
++    type: "audio";
++    data: string;
++    mimeType: string;
++}
+ export interface ToolCall {
+     type: "toolCall";
+     id: string;
+@@ -395,7 +400,7 @@ export interface SystemMessage {
+ }
+ export interface UserMessage {
+     role: "user";
+-    content: string | (TextContent | ImageContent)[];
++    content: string | (TextContent | ImageContent | AudioContent)[];
+     timestamp: number;
+ }
+ export interface AssistantMessage {
+@@ -454,7 +459,7 @@ export type ToolResultMessage<TDetails = JsonValue> = IsJsonCompatible<TDetails>
+     role: "toolResult";
+     toolCallId: string;
+     toolName: string;
+-    content: (TextContent | ImageContent)[];
++    content: (TextContent | ImageContent | AudioContent)[];
+     details?: JsonRepresentation<TDetails>;
+     /** Usage from the tool execution itself, if available. Not part of main LLM context accounting. */
+     usage?: Usage;

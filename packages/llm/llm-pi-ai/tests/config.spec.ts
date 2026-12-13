@@ -59,8 +59,15 @@ describe('reasoning schema boundary', () => {
 
 describe('modality schema boundary', () => {
   it('rejects a modality pi-ai does not know, at either level', () => {
-    expect(configWith({ input: ['audio'] })).toThrow(/expected/)
-    expect(routeWith({ defaultInput: ['text', 'audio'] })).toThrow(/expected/)
+    expect(configWith({ input: ['video'] })).toThrow(/expected/)
+    expect(routeWith({ defaultInput: ['text', 'video'] })).toThrow(/expected/)
+  })
+
+  it('accepts the audio modality the vendored pi-ai patch added', () => {
+    // The patch teaches the OpenAI-completions transport to send a recording as
+    // `input_audio`, so declaring audio is a supported profile answer.
+    expect(() => { assertServiceable(configWith({ input: ['text', 'audio'] })() as Options) }).not.toThrow()
+    expect(() => { assertServiceable(routeWith({ defaultInput: ['text', 'audio'] })() as Options) }).not.toThrow()
   })
 
   it('refuses a route whose models could accept nothing', () => {

@@ -52,7 +52,10 @@ function projectionStore(
     Promise.resolve(requestImage(value, Uint8Array.of(1)))
   )),
 ): AttachmentStore {
-  return { readImageRequest, imageHostPath: () => undefined } as unknown as AttachmentStore
+  return {
+    readImageRequest, imageHostPath: () => undefined,
+    audioLimits: { maxAudioBytes: 0, maxAudiosPerMessage: 0, maxMessageAudioBytes: 0, mediaTypes: [] },
+  } as unknown as AttachmentStore
 }
 
 const attachments = projectionStore()

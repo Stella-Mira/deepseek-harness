@@ -41,6 +41,7 @@ import type {
 import { estimateTextAndImageContentTokens } from '@earendil-works/pi-ai/utils/estimate'
 import {
   attributionHeaders,
+  contentHasAudio,
   contentHasImage,
   LlmAdapter,
   LlmError,
@@ -492,9 +493,16 @@ export class PiAiAdapter extends LlmAdapter {
       if (containsImage && !model.input.includes('image')) {
         throw new LlmError(`pi-ai model "${model.id}" does not support image input`, 'UNSUPPORTED_CONTENT')
       }
-      const attachments = containsImage ? this.config.resolveAttachments?.() : undefined
+      const containsAudio = options.messages.some(message => contentHasAudio(message.content))
+      if (containsAudio && !model.input.includes('audio')) {
+        throw new LlmError(`pi-ai model "${model.id}" does not support audio input`, 'UNSUPPORTED_CONTENT')
+      }
+      const attachments = containsImage || containsAudio ? this.config.resolveAttachments?.() : undefined
       if (containsImage && attachments === undefined) {
         throw new LlmError('pi-ai image input requires the durable attachment service', 'UNSUPPORTED_CONTENT')
+      }
+      if (containsAudio && attachments === undefined) {
+        throw new LlmError('pi-ai audio input requires the durable attachment service', 'UNSUPPORTED_CONTENT')
       }
       const onReplayDegrade = (reason: string): void => {
         this.config.onReplayDegrade?.({ provider: options.provider, model: options.model, reason })

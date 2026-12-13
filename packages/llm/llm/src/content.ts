@@ -101,6 +101,14 @@ export function textOnlyAudioText(ref: AudioAttachmentRef): string {
   return `[audio omitted because this model accepts no audio input; ${ref.mediaType}, sha256:${digest}]`
 }
 
+/**
+ * Model-facing description of one request image: its identity, the preview size
+ * this request sends, and the access facts a tool-gated image carries.
+ * @param ref - the image reference as recorded.
+ * @param version - dimensions of the preview this request sends.
+ * @param access - current tool access, when the image came from a tool result.
+ * @returns the handle text placed beside the image content.
+ */
 export function requestImageHandleText(
   ref: ImageAttachmentRef,
   version: Pick<RequestImageAttachment, 'width' | 'height'>,
@@ -157,6 +165,11 @@ export function contentHasAudio(content: readonly ContentBlock[]): boolean {
   return content.some(block => block.type === 'audio')
 }
 
+/**
+ * Whether any block in one message is a durable file reference.
+ * @param content - message content blocks.
+ * @returns true when at least one file block is present.
+ */
 export function contentHasFile(content: readonly ContentBlock[]): boolean {
   for (const block of content) {
     if (block.type === 'file') return true

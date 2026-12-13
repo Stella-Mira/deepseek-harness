@@ -6,16 +6,22 @@
 
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { extractTextContent, requestImageBudgetFailure, uniqueRequestImageRefs } from '@deepseek-ai/dsh-llm/message'
-import { contentHasImage, LlmError, offloadedImageText, projectOffloadedImages, requestImageHandleText } from '@deepseek-ai/dsh-llm'
+import {
+  contentHasAudio, contentHasImage, LlmError, offloadedImageText, projectOffloadedImages, requestImageHandleText,
+} from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, ImageAttachmentAccessResolver, Message, RequestMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import type {
   AttachmentStore,
+  AudioAttachmentRef,
   ImageAttachmentRef,
   ImageRequestTarget,
   RequestImageAttachment,
+  StoredAudioAttachment,
 } from '@deepseek-ai/dsh-attachment'
-import type { Context as PiContext, ImageContent, Message as PiMessage, SystemMessage, TextContent, Tool as PiTool } from '@earendil-works/pi-ai'
+import type {
+  AudioContent, Context as PiContext, ImageContent, Message as PiMessage, SystemMessage, TextContent, Tool as PiTool,
+} from '@earendil-works/pi-ai'
 import { toPiAssistant } from './replay.ts'
 import type { PrefixDigests } from './prefix-binding.ts'
 import { requestImageDimensions } from '@deepseek-ai/dsh-attachment'
@@ -34,7 +40,7 @@ function systemText(content: readonly ContentBlock[]): string {
 function toolResultOf(
   message: Extract<Message, { role: 'tool' }>,
   toolNames: Map<ToolCallId, string>,
-  content: (TextContent | ImageContent)[],
+  content: (TextContent | ImageContent | AudioContent)[],
 ): PiMessage {
   return {
     role: 'toolResult',
@@ -44,6 +50,53 @@ function toolResultOf(
     isError: message.isError ?? false,
     timestamp: 0,
   }
+}
+
+/** Every distinct recording a request carries, in first-appearance order. */
+function uniqueRequestAudioRefs(messages: readonly RequestMessage[]): AudioAttachmentRef[] {
+  const seen = new Set<AttachmentId>()
+  const refs: AudioAttachmentRef[] = []
+  for (const message of messages) {
+    for (const block of message.content) {
+      if (block.type !== 'audio' || seen.has(block.attachment.attachmentId)) continue
+      seen.add(block.attachment.attachmentId)
+      refs.push(block.attachment)
+    }
+  }
+  return refs
+}
+
+/** Read the bytes of every recording this request carries, refusing one the request may not send. */
+async function readRequestAudios(
+  attachments: AttachmentStore,
+  refs: readonly AudioAttachmentRef[],
+  signal: AbortSignal | undefined,
+): Promise<Map<AttachmentId, StoredAudioAttachment>> {
+  const recordings = new Map<AttachmentId, StoredAudioAttachment>()
+  let total = 0
+  for (const ref of refs) {
+    let stored: StoredAudioAttachment
+    try {
+      stored = await attachments.readAudio(ref, signal)
+    } catch (error) {
+      throw new LlmError(
+        `pi-ai could not read recording "${ref.name ?? ref.attachmentId}": ${error instanceof Error ? error.message : String(error)}`,
+        'UNSUPPORTED_CONTENT',
+      )
+    }
+    total += stored.data.byteLength
+    recordings.set(ref.attachmentId, stored)
+  }
+  // The deployment already bounds one message's recordings when they are saved;
+  // sending them again must respect the same ceiling.
+  const ceiling = attachments.audioLimits.maxMessageAudioBytes
+  if (ceiling > 0 && total > ceiling) {
+    throw new LlmError(
+      `pi-ai request recordings total ${total} bytes, over the ${ceiling}-byte deployment limit`,
+      'UNSUPPORTED_CONTENT',
+    )
+  }
+  return recordings
 }
 
 /** Reject misplaced tool-change blocks and unsupported image roles before replay or image offloading. */
@@ -58,6 +111,12 @@ function assertSupportedHistory(messages: readonly RequestMessage[]): void {
         'UNSUPPORTED_CONTENT',
       )
     }
+    if (message.role !== 'user' && message.role !== 'tool' && contentHasAudio(message.content)) {
+      throw new LlmError(
+        `pi-ai cannot represent a recording in an in-history ${message.role} message`,
+        'UNSUPPORTED_CONTENT',
+      )
+    }
     if (message.role === 'system' && message.content.some(block => block.type !== 'text')) {
       throw new LlmError('pi-ai cannot represent non-text system messages', 'UNSUPPORTED_CONTENT')
     }
@@ -68,8 +127,9 @@ function userContent(
   blocks: readonly ContentBlock[],
   requestImages: ReadonlyMap<AttachmentId, RequestImageAttachment>,
   resolveImageAccess: ImageAttachmentAccessResolver,
-): (TextContent | ImageContent)[] {
-  const content: (TextContent | ImageContent)[] = []
+  requestAudios: ReadonlyMap<AttachmentId, StoredAudioAttachment>,
+): (TextContent | ImageContent | AudioContent)[] {
+  const content: (TextContent | ImageContent | AudioContent)[] = []
   for (const block of blocks) {
     switch (block.type) {
       case 'text':
@@ -85,6 +145,17 @@ function userContent(
           type: 'image',
           data: Buffer.from(version.data).toString('base64'),
           mimeType: version.mediaType,
+        })
+        break
+      }
+      case 'audio': {
+        // The map is built from these same messages before conversion, so the
+        // lookup always hits; see {@link uniqueRequestAudioRefs}.
+        const recording = requestAudios.get(block.attachment.attachmentId) as StoredAudioAttachment
+        content.push({
+          type: 'audio',
+          data: Buffer.from(recording.data).toString('base64'),
+          mimeType: recording.ref.mediaType,
         })
         break
       }
@@ -328,14 +399,22 @@ export function toPiContext(
   supportsMidConvoSystemMessages = false,
   prefixDigests?: PrefixDigests,
 ): PiContext | Promise<PiContext> {
-  return images === undefined
-    ? textOnlyContext(options, supportsMidConvoSystemMessages, onReplayDegrade, prefixDigests)
-    : toPiContextWithImages(options, images, supportsMidConvoSystemMessages, onReplayDegrade, prefixDigests)
+  const audioRefs = uniqueRequestAudioRefs(options.messages)
+  if (images === undefined) {
+    if (audioRefs.length > 0) {
+      throw new LlmError('pi-ai audio input requires the durable attachment service', 'UNSUPPORTED_CONTENT')
+    }
+    return textOnlyContext(options, supportsMidConvoSystemMessages, onReplayDegrade, prefixDigests)
+  }
+  // Supplying the media context keeps the asynchronous path even for text-only
+  // history, so a caller never has to branch on what the request happens to carry.
+  return toPiContextWithImages(options, images, audioRefs, supportsMidConvoSystemMessages, onReplayDegrade, prefixDigests)
 }
 
 async function toPiContextWithImages(
   options: GenerateOptions,
   images: PiImageRequestContext,
+  audioRefs: readonly AudioAttachmentRef[],
   supportsMidConvoSystemMessages: boolean,
   onReplayDegrade?: (reason: string) => void,
   prefixDigests?: PrefixDigests,
@@ -352,6 +431,7 @@ async function toPiContextWithImages(
     const version = await attachments.readImageRequest(ref, requestImageTarget(ref, requestImagePolicy), options.signal)
     return [ref.attachmentId, version] as const
   })))
+  const requestAudios = await readRequestAudios(attachments, audioRefs, options.signal)
   const failure = requestImageBudgetFailure(split.messages, requestImages, {
     representation: 'base64',
     ...maxRequestImageBytes === undefined ? {} : { maxBytes: maxRequestImageBytes },
@@ -369,10 +449,10 @@ async function toPiContextWithImages(
   for (const message of exactMessages) {
     if (appendSharedHistory(message, options, messages, toolNames, supportsMidConvoSystemMessages, onReplayDegrade, prefixDigests)) continue
     if (message.role === 'tool') {
-      messages.push(toolResultOf(message, toolNames, userContent(message.content, requestImages, resolveImageAccess)))
+      messages.push(toolResultOf(message, toolNames, userContent(message.content, requestImages, resolveImageAccess, requestAudios)))
       continue
     }
-    const content = userContent(message.content, requestImages, resolveImageAccess)
+    const content = userContent(message.content, requestImages, resolveImageAccess, requestAudios)
     messages.push({ role: 'user', content, timestamp: 0 })
   }
 

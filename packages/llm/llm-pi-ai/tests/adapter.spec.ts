@@ -1315,6 +1315,52 @@ describe('provider profile lifecycle', () => {
     })).rejects.toMatchObject({ code: 'UNSUPPORTED_CONTENT' })
   })
 
+  it('rejects audio the route does not declare, and audio without the attachment service', async () => {
+    // The read_audio result reaches the adapter as a tool-role recording; the
+    // profile's own modality list and the attachment service decide whether it
+    // can be sent at all, before any provider I/O.
+    const adapter = adapterOf({ openai: {}, deepseek: {} })
+    const drain = async (options: Parameters<PiAiAdapter['stream']>[0]): Promise<void> => {
+      for await (const _chunk of adapter.stream(options)) { /* drain */ }
+    }
+    const AUDIO_REF = {
+      attachmentId: 'sha256:audio' as never, mediaType: 'audio/wav' as const, bytes: 4,
+    }
+    await expect(drain({
+      provider: 'deepseek',
+      model: 'deepseek-v4-pro',
+      messages: [createToolResultMessage({
+        callId: 'call-audio' as never,
+        content: [{ type: 'audio', attachment: AUDIO_REF }],
+        isError: false,
+      })],
+    })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CONTENT',
+      message: 'pi-ai model "deepseek-v4-pro" does not support audio input',
+    })
+    // A route that does declare audio still needs the durable attachment service
+    // to reach the recording's bytes.
+    const deaf = adapterOf({
+      'hearing': {
+        api: 'openai-completions', baseURL: 'https://hearing.test/v1',
+        models: [{ id: 'ear', input: ['text', 'audio'] }],
+      },
+    })
+    await expect((async () => {
+      for await (const _chunk of deaf.stream({
+        provider: 'hearing',
+        model: 'ear',
+        messages: [createUserMessage({
+          content: [{ type: 'audio', attachment: AUDIO_REF }],
+          source: { kind: 'model', provider: 'deepseek-official', model: 'deepseek-v4-flash' },
+        })],
+      })) { /* drain */ }
+    })()).rejects.toMatchObject({
+      code: 'UNSUPPORTED_CONTENT',
+      message: 'pi-ai audio input requires the durable attachment service',
+    })
+  })
+
   it('validates profiles at the shared resolver boundary', () => {
     expect(() => resolveProfiles({
       openai: { streamIdleTimeoutMs: 0 },

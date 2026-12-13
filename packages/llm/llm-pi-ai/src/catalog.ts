@@ -49,6 +49,10 @@ export type PiAiModality = Model<Api>['input'][number]
 const MODALITY_GATE: Record<PiAiModality, true> = {
   text: true,
   image: true,
+  // The vendored pi-ai patch teaches the OpenAI-completions transport to send a
+  // recording as `input_audio`, which is what an audio-capable local endpoint
+  // expects. A model that does not declare it still refuses audio at dispatch.
+  audio: true,
 }
 
 /** Every request modality a profile may declare. */
